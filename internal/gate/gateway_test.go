@@ -198,6 +198,21 @@ func TestMCP(t *testing.T) {
 		})
 	}
 }
+func TestConsole(t *testing.T) {
+	g := setup(t, "http://localhost")
+	for path, want := range map[string]string{"/ui/": "AgentGate Console", "/ui/app.js": "pollMetrics"} {
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 200 || !strings.Contains(w.Body.String(), want) {
+			t.Fatal(path, w.Code)
+		}
+	}
+	w := httptest.NewRecorder()
+	g.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/ui/" {
+		t.Fatal("root redirect", w.Code)
+	}
+}
 func TestReload(t *testing.T) {
 	g := setup(t, "http://localhost")
 	c := g.live.Load().Config

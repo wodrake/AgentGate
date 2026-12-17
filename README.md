@@ -2,9 +2,28 @@
 
 **AgentGate 是一个用 Go 编写的 LLM 与 MCP 统一网关。** 它为多轮 Agent 请求选择推理节点，在模型调用前检查租户和会话预算，并在工具调用前执行权限校验。
 
-[快速开始](#快速开始) · [架构与目录](#架构与目录) · [运行实验](#运行实验) · [评测记录](BENCHMARK.md) · [MIT 许可](LICENSE)
+[可视化控制台](#可视化控制台) · [快速开始](#快速开始) · [架构与目录](#架构与目录) · [运行实验](#运行实验) · [评测记录](BENCHMARK.md) · [MIT 许可](LICENSE)
+
+![AgentGate 控制台总览](docs/screenshots/overview.png)
 
 采购助手连续比较三家供应商时，每次请求都要携带相同的系统提示和工具定义。AgentGate 尽量把这些请求送往已有相同前缀的节点。用户改为要求创建订单时，网关会再次核对工具权限。业务应用仍负责向用户展示订单并收集审批决定。
+
+## 可视化控制台
+
+AgentGate 内置单二进制零依赖 Web 控制台（随网关一起启动，无需额外前端容器），访问 `http://127.0.0.1:18080/ui/` 即可直观体验网关能力并实时调试配置（设置 `AG_UI=off` 可关闭）：
+
+- **总览与实时指标**：动态请求链路图 + 每 3 秒从 `/metrics` 拉取的实时 KPI、请求速率曲线、缓存状态分布与上游节点负载。
+- **路由对照实验**：在浏览器内直接对比 `round_robin`、`least_conn` 与 `prefix_hash`，实时可视化每个会话每轮的节点落点与前缀命中热力图。
+- **MCP 工具治理**：一键对比只读/写租户的工具发现裁剪与 RBAC 拦截（HTTP 403 / `-32003`），高亮展示内联脱敏后的 PII 字段。
+- **对话调试 · 配额限流 · 配置中心**：查看单次请求首字节各阶段耗时拆分（读入 / Redis 准入 / 路由 / 上游），演练 Redis Lua 突发限流 429，并通过 `GET/PUT /admin/config` 在线热更新路由策略与租户配额。
+
+| 路由对照实验（轮询 vs 前缀哈希） | MCP 工具权限矩阵与脱敏高亮 |
+| :---: | :---: |
+| ![路由对照实验](docs/screenshots/routing-lab.png) | ![MCP 工具治理](docs/screenshots/mcp-governance.png) |
+
+| 对话调试与首字节耗时拆分 | 实时指标与上游节点分布 |
+| :---: | :---: |
+| ![对话调试](docs/screenshots/playground.png) | ![实时指标](docs/screenshots/metrics.png) |
 
 ## 快速开始
 
@@ -18,7 +37,7 @@ docker compose up -d --wait --pull missing
 curl -fsS http://127.0.0.1:18080/health
 ```
 
-健康检查应返回 `{"ok":true}`。下面发起一次流式对话。
+健康检查应返回 `{"ok":true}`。此时可直接打开浏览器访问 `http://127.0.0.1:18080/ui/` 使用可视化控制台，或用下面的命令发起一次流式对话。
 
 ```bash
 base=http://127.0.0.1:18080
@@ -73,6 +92,7 @@ flowchart LR
 | 入口或目录 | 从这里读什么 |
 | --- | --- |
 | [cmd/agentgate](cmd/agentgate) | HTTP 服务、OTLP 导出、优雅退出 |
+| [web](web) | 内置单页可视化控制台（`go:embed` 静态资源，挂载于 `/ui/`，可通过 `AG_UI=off` 关闭） |
 | [internal/gate/gateway.go](internal/gate/gateway.go) | 租户鉴权、路由注册、配置校验和原子替换 |
 | [llm.go](internal/gate/llm.go) · [stream.go](internal/gate/stream.go) | 请求编排、SSE 转发、首块前重试、取消对账、缓存回放 |
 | [router.go](internal/gate/router.go) | 前缀指纹、一致性哈希环、负载上限和三态熔断 |
@@ -101,6 +121,7 @@ flowchart LR
 | `GET /mcp/sse` · `POST /mcp/messages` | 旧版 SSE 连接与消息提交 |
 | `GET /admin/config` · `PUT /admin/config` | 管理令牌鉴权，读取或全量替换配置 |
 | `GET /health` · `GET /metrics` | 进程健康与 Prometheus 指标 |
+| `GET /ui/` | 内置可视化控制台（根路径 `/` 自动跳转，`AG_UI=off` 可禁用） |
 
 首次启动从 YAML 初始化，随后优先使用 PostgreSQL 中的配置。管理员可 GET 当前 JSON，编辑后 PUT 回原地址。服务先校验并持久化新配置，再原子替换进程内快照。多副本部署需要额外的配置变更广播。
 

@@ -1,6 +1,7 @@
 package gate
 
 import (
+	"agentgate/web"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -258,6 +259,11 @@ func New(config []byte, admin, addr, dsn string) (*Gateway, error) {
 	mux.Handle("GET /metrics", promhttp.Handler())
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { send(w, 200, Object{"ok": true}) })
 	mux.HandleFunc("/admin/config", g.configure)
+	if os.Getenv("AG_UI") != "off" {
+		// Static console only; every API call it makes still carries a tenant or admin token.
+		mux.Handle("GET /ui/", http.StripPrefix("/ui/", http.FileServerFS(web.FS())))
+		mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/ui/", http.StatusFound) })
+	}
 	for _, route := range []string{"POST /v1/chat/completions", "POST /v1/embeddings", "POST /mcp", "GET /mcp/sse", "POST /mcp/messages"} {
 		mux.HandleFunc(route, g.dispatch)
 	}

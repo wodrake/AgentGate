@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentGate Console</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2322d3ee'/%3E%3Cpath d='M9 23 16 8l7 15M12 18h8' stroke='%230b1020' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo">AG</span>
+    <div><b>AgentGate</b><small>LLM &amp; MCP Gateway Console</small></div>
+  </div>
+  <nav id="nav">
+    <a href="#overview">总览</a>
+    <a href="#playground">对话调试</a>
+    <a href="#lab">路由实验</a>
+    <a href="#mcp">工具治理</a>
+    <a href="#quota">配额限流</a>
+    <a href="#config">配置中心</a>
+    <a href="#bench">评测报告</a>
+  </nav>
+  <div class="top-right">
+    <span id="health" class="pill">检测中…</span>
+    <button id="openKeys" class="ghost sm">凭据</button>
+  </div>
+</header>
+
+<main>
+<!-- ============ 总览 ============ -->
+<section id="tab-overview" class="tab">
+  <div class="hero">
+    <div class="hero-text">
+      <span class="eyebrow">Go · Redis Lua · MCP · OpenAI 兼容</span>
+      <h1>面向多轮 Agent 的 <em>LLM + MCP</em> 统一网关</h1>
+      <p>AgentGate 位于 Agent 应用与模型、工具之间：把多轮请求送往已缓存相同前缀的推理节点，在调用模型前检查租户与会话预算，在调用工具前执行 RBAC 与脱敏，并把每一次决策写入审计。</p>
+      <div class="hero-actions">
+        <a class="btn" href="#playground">发起一次对话</a>
+        <a class="btn ghost" href="#lab">运行路由对照实验</a>
+      </div>
+    </div>
+    <div class="features">
+      <div class="feat"><i>⇢</i><b>前缀亲和路由</b><span>一致性哈希 + 负载上限 + 三态熔断，首个数据块前自动换源</span></div>
+      <div class="feat"><i>◔</i><b>配额与会话预算</b><span>Redis Lua 原子准入：RPM 滑动窗口、TPM 令牌桶、SSE 租约、会话预算</span></div>
+      <div class="feat"><i>⛨</i><b>MCP 工具治理</b><span>发现阶段裁剪 + 调用阶段二次鉴权，拒绝优先，参数与结果递归脱敏</span></div>
+      <div class="feat"><i>◎</i><b>缓存与可观测</b><span>L1 精确 / L2 语义缓存，Prometheus 指标、OTel 链路、PostgreSQL 审计</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h2>请求链路</h2><span class="muted">LLM 请求走上方链路，MCP 工具调用走下方链路</span></div>
+    <div class="arch-wrap">
+    <svg id="arch" class="arch" viewBox="0 0 1000 300" role="img" aria-label="AgentGate 架构">
+      <defs>
+        <marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#3b4a6b"/></marker>
+      </defs>
+      <path class="flow" data-k="agent-auth" d="M160 70 C185 70 175 160 200 160" marker-end="url(#arw)"/>
+      <path class="flow" data-k="mcpc-auth" d="M160 250 C185 250 175 160 200 160" marker-end="url(#arw)"/>
+      <path class="flow" data-k="auth-cache" d="M340 160 C362 160 358 70 380 70" marker-end="url(#arw)"/>
+      <path class="flow" data-k="auth-rbac" d="M340 160 C362 160 358 250 380 250" marker-end="url(#arw)"/>
+      <path class="flow" data-k="cache-quota" d="M510 70 L545 70" marker-end="url(#arw)"/>
+      <path class="flow" data-k="quota-router" d="M675 70 L710 70" marker-end="url(#arw)"/>
+      <path class="flow" data-k="router-n1" d="M840 70 C860 70 855 25 875 25" marker-end="url(#arw)"/>
+      <path class="flow" data-k="router-n2" d="M840 70 C860 70 855 63 875 63" marker-end="url(#arw)"/>
+      <path class="flow" data-k="router-n3" d="M840 70 C860 70 855 101 875 101" marker-end="url(#arw)"/>
+      <path class="flow" data-k="router-n4" d="M840 70 C860 70 855 139 875 139" marker-end="url(#arw)"/>
+      <path class="flow store" data-k="cache-redis" d="M445 95 L505 150"/>
+      <path class="flow store" data-k="quota-redis" d="M610 95 L555 150"/>
+      <path class="flow" data-k="rbac-mcps" d="M510 250 L545 250" marker-end="url(#arw)"/>
+      <path class="flow store" data-k="mcps-audit" d="M675 250 L710 250" marker-end="url(#arw)"/>
+      <path class="flow store" data-k="router-audit" d="M775 95 L795 225" marker-end="url(#arw)"/>
+
+      <g class="box client" data-k="agent"><rect x="20" y="45" width="140" height="50" rx="10"/><text x="90" y="67">Agent 应用</text><text x="90" y="83" class="sub">OpenAI SDK</text></g>
+      <g class="box client" data-k="mcpc"><rect x="20" y="225" width="140" height="50" rx="10"/><text x="90" y="247">MCP 客户端</text><text x="90" y="263" class="sub">HTTP / SSE</text></g>
+      <g class="box core" data-k="auth"><rect x="200" y="130" width="140" height="60" rx="10"/><text x="270" y="156">虚拟 Key 鉴权</text><text x="270" y="174" class="sub">配置快照 · 原子替换</text></g>
+      <g class="box" data-k="cache"><rect x="380" y="45" width="130" height="50" rx="10"/><text x="445" y="67">回答缓存</text><text x="445" y="83" class="sub">L1 精确 · L2 语义</text></g>
+      <g class="box" data-k="quota"><rect x="545" y="45" width="130" height="50" rx="10"/><text x="610" y="67">配额准入</text><text x="610" y="83" class="sub">RPM · TPM · 预算</text></g>
+      <g class="box" data-k="router"><rect x="710" y="45" width="130" height="50" rx="10"/><text x="775" y="67">前缀路由</text><text x="775" y="83" class="sub">哈希环 · 熔断</text></g>
+      <g class="box node" data-k="n1"><rect x="875" y="10" width="105" height="30" rx="8"/><text x="927" y="30">节点 n1</text></g>
+      <g class="box node" data-k="n2"><rect x="875" y="48" width="105" height="30" rx="8"/><text x="927" y="68">节点 n2</text></g>
+      <g class="box node" data-k="n3"><rect x="875" y="86" width="105" height="30" rx="8"/><text x="927" y="106">节点 n3</text></g>
+      <g class="box node" data-k="n4"><rect x="875" y="124" width="105" height="30" rx="8"/><text x="927" y="144">节点 n4</text></g>
+      <g class="box store" data-k="redis"><rect x="460" y="150" width="140" height="44" rx="10"/><text x="530" y="170">Redis 7</text><text x="530" y="185" class="sub">Lua 原子脚本</text></g>
+      <g class="box" data-k="rbac"><rect x="380" y="225" width="130" height="50" rx="10"/><text x="445" y="247">工具鉴权</text><text x="445" y="263" class="sub">RBAC · 脱敏</text></g>
+      <g class="box node" data-k="mcps"><rect x="545" y="225" width="130" height="50" rx="10"/><text x="610" y="247">MCP 上游</text><text x="610" y="263" class="sub">ERP 工具</text></g>
+      <g class="box store" data-k="audit"><rect x="710" y="225" width="170" height="50" rx="10"/><text x="795" y="247">异步审计队列</text><text x="795" y="263" class="sub">PostgreSQL 批量写入</text></g>
+    </svg>
+    </div>
+  </div>
+
+  <div class="card-h page-h"><h2>实时指标</h2><span class="muted" id="metricsAt">读取 /metrics…</span></div>
+  <div class="kpis">
+    <div class="kpi"><span>LLM 请求</span><b id="k-req">–</b><small id="k-req-s"></small></div>
+    <div class="kpi"><span>回答缓存命中</span><b id="k-cache">–</b><small id="k-cache-s"></small></div>
+    <div class="kpi"><span>上游前缀命中</span><b id="k-prefix">–</b><small id="k-prefix-s"></small></div>
+    <div class="kpi"><span>Token 用量</span><b id="k-tokens">–</b><small id="k-tokens-s"></small></div>
+    <div class="kpi"><span>网关开销</span><b id="k-overhead">–</b><small id="k-overhead-s"></small></div>
+    <div class="kpi"><span>活跃 SSE 流</span><b id="k-sse">–</b><small>当前保持中的流式连接</small></div>
+    <div class="kpi"><span>配额拒绝</span><b id="k-reject">–</b><small id="k-reject-s"></small></div>
+    <div class="kpi"><span>MCP 调用</span><b id="k-mcp">–</b><small id="k-mcp-s"></small></div>
+  </div>
+  <div class="grid3">
+    <div class="card"><div class="card-h"><h3>请求速率</h3><span class="muted">次/秒 · 最近 3 分钟</span></div><svg id="spark" class="spark" viewBox="0 0 300 80" preserveAspectRatio="none"></svg><p class="muted" id="sparkNow"></p></div>
+    <div class="card"><div class="card-h"><h3>缓存状态分布</h3></div><div id="donut" class="donut-wrap"></div></div>
+    <div class="card"><div class="card-h"><h3>上游节点分布</h3><span class="muted">成功首块次数</span></div><div id="upBars"></div></div>
+  </div>
+</section>
+
+<!-- ============ 对话调试 ============ -->
+<section id="tab-playground" class="tab" hidden>
+  <div class="page-h"><h2>对话调试</h2><p class="muted">通过 OpenAI 兼容接口发请求，观察缓存、路由节点、前缀复用和网关各阶段耗时。</p></div>
+  <div class="split">
+    <div class="card form">
+      <label>租户虚拟 Key
+        <select id="pg-tenant"><option value="reader">reader · 只读租户</option><option value="writer">writer · 写租户</option></select>
+      </label>
+      <div class="row2">
+        <label>逻辑模型<input id="pg-model" value="chat"></label>
+        <label>会话 ID（X-Session-Id）<div class="inline"><input id="pg-session" value="purchase-01"><button class="ghost sm" id="pg-newsession" type="button">新会话</button></div></label>
+      </div>
+      <label>系统提示（可选）<textarea id="pg-system" rows="2" placeholder="你是采购助手，负责比较供应商交期与报价。"></textarea></label>
+      <label>用户消息<textarea id="pg-msg" rows="3">比较三家供应商的交期</textarea></label>
+      <div class="row3 pg-opts">
+        <label>temperature<select id="pg-temp"><option value="0">0 · 可缓存</option><option value="0.7">0.7</option><option value="">不传</option></select></label>
+        <label>缓存策略<select id="pg-cache"><option value="">默认</option><option value="bypass">bypass 跳过</option><option value="semantic">semantic 语义</option></select></label>
+        <label class="check"><input type="checkbox" id="pg-stream" checked> 流式 SSE</label>
+      </div>
+      <div class="actions"><button class="btn" id="pg-send">发送请求</button><button class="ghost" id="pg-repeat" title="原样再发一次，观察缓存命中">再发一次</button></div>
+      <details class="curl"><summary>等价 cURL</summary><pre id="pg-curl"></pre></details>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <div class="card-h"><h3>响应</h3><span id="pg-status" class="pill">未发送</span></div>
+        <pre id="pg-out" class="out">点击「发送请求」开始。重复同一请求可看到 HIT-EXACT；选择 bypass 可观察上游节点与前缀复用。</pre>
+        <div id="pg-chips" class="chips"></div>
+        <div id="pg-phases"></div>
+        <details><summary>原始 SSE 帧 / 响应体</summary><pre id="pg-raw" class="raw"></pre></details>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>本次请求经过的链路</h3></div>
+        <div id="pg-arch" class="arch-wrap"></div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h3>请求记录</h3><button class="ghost sm" id="pg-clear">清空</button></div>
+    <div class="table-wrap"><table class="tbl"><thead><tr><th>时间</th><th>租户</th><th>会话</th><th>状态</th><th>缓存</th><th>上游</th><th>前缀</th><th>换源</th><th>网关 µs</th><th>首字节 ms</th></tr></thead><tbody id="pg-hist"><tr><td colspan="10" class="empty">暂无请求</td></tr></tbody></table></div>
+  </div>
+</section>
+
+<!-- ============ 路由实验 ============ -->
+<section id="tab-lab" class="tab" hidden>
+  <div class="page-h"><h2>路由对照实验</h2><p class="muted">在浏览器里模拟多个采购会话的多轮对话。每个会话共享一段长系统提示，模拟节点按前缀 LRU 判断命中：命中约 20–35 ms，未命中 260 ms 起。实验会通过管理接口临时切换策略，结束后自动恢复。</p></div>
+  <div class="card form lab-form">
+    <label>会话数<input id="lab-sessions" type="number" min="1" max="60" value="16"></label>
+    <label>每会话轮数<input id="lab-turns" type="number" min="1" max="12" value="5"></label>
+    <label>并发<input id="lab-conc" type="number" min="1" max="40" value="8"></label>
+    <fieldset><legend>对比策略</legend>
+      <label class="check"><input type="checkbox" name="lab-s" value="round_robin" checked> round_robin</label>
+      <label class="check"><input type="checkbox" name="lab-s" value="least_conn"> least_conn</label>
+      <label class="check"><input type="checkbox" name="lab-s" value="prefix_hash" checked> prefix_hash</label>
+    </fieldset>
+    <label class="check"><input type="checkbox" id="lab-session"> 携带 X-Session-Id（否则按前缀指纹）</label>
+    <button class="btn" id="lab-run">开始实验</button>
+  </div>
+  <div id="lab-progress" class="progress" hidden><div></div><span></span></div>
+  <div id="lab-compare"></div>
+  <div id="lab-results" class="lab-results"></div>
+</section>
+
+<!-- ============ 工具治理 ============ -->
+<section id="tab-mcp" class="tab" hidden>
+  <div class="page-h"><h2>MCP 工具治理</h2><p class="muted">同一个 MCP 上游，不同租户看到的工具不同；即便绕过发现直接调用，执行前也会再次鉴权。返回内容按规则脱敏，并写入审计。</p></div>
+  <div class="split">
+    <div class="card">
+      <div class="card-h"><h3>权限矩阵</h3><button class="btn sm" id="mcp-all">运行全部检查</button></div>
+      <div class="table-wrap"><table class="tbl matrix"><thead><tr><th>工具</th><th>reader（只读）</th><th>writer（写）</th></tr></thead><tbody id="mcp-matrix"></tbody></table></div>
+      <div class="tenants-vis">
+        <div><h4>reader 可见工具</h4><div id="mcp-list-reader" class="chips"><span class="muted">尚未发现</span></div></div>
+        <div><h4>writer 可见工具</h4><div id="mcp-list-writer" class="chips"><span class="muted">尚未发现</span></div></div>
+      </div>
+      <p class="muted small">规则来自配置：reader 允许 <code>get_*</code> <code>list_*</code> <code>query_*</code>，拒绝 <code>*create_*</code> 等；writer 仅允许 <code>get_part_price</code> 与 <code>create_purchase_order</code>。点击单元格可单独调用。</p>
+    </div>
+    <div class="stack">
+      <div class="card"><div class="card-h"><h3>调用链路</h3><span id="mcp-status" class="pill">未调用</span></div><div id="mcp-arch" class="arch-wrap"></div></div>
+      <div class="card"><div class="card-h"><h3>响应（<mark>高亮</mark>为脱敏内容）</h3></div><pre id="mcp-out" class="out">运行检查后在这里查看 JSON-RPC 响应。</pre></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h3>JSON-RPC 控制台</h3>
+      <div class="inline">
+        <select id="rpc-tenant"><option value="reader">reader</option><option value="writer">writer</option></select>
+        <button class="ghost sm" data-preset="init">initialize</button>
+        <button class="ghost sm" data-preset="list">tools/list</button>
+        <button class="ghost sm" data-preset="get">调用 get_part_price</button>
+        <button class="ghost sm" data-preset="create">调用 create_purchase_order</button>
+      </div>
+    </div>
+    <div class="split even">
+      <textarea id="rpc-in" rows="8" class="code"></textarea>
+      <pre id="rpc-out" class="out code"></pre>
+    </div>
+    <div class="actions"><button class="btn" id="rpc-send">发送 POST /mcp</button></div>
+  </div>
+  <div class="card"><div class="card-h"><h3>审计决策统计</h3><span class="muted">agentgate_mcp_calls_total</span></div><div id="mcp-metrics"></div></div>
+</section>
+
+<!-- ============ 配额限流 ============ -->
+<section id="tab-quota" class="tab" hidden>
+  <div class="page-h"><h2>配额限流演示</h2><p class="muted">对同一租户突发大量请求。准入在 Redis 中由 Lua 脚本原子完成：超出 RPM 后返回 HTTP 429 和 <code>Retry-After</code>。演示使用缓存命中请求，不消耗上游。</p></div>
+  <div class="card form lab-form">
+    <label>租户<select id="q-tenant"><option value="writer">writer（RPM 120）</option><option value="reader">reader（RPM 60000）</option></select></label>
+    <label>请求数<input id="q-count" type="number" min="1" max="600" value="150"></label>
+    <label>并发<input id="q-conc" type="number" min="1" max="50" value="20"></label>
+    <button class="btn" id="q-run">突发请求</button>
+  </div>
+  <p class="warn small">注意：演示会占满该租户 60 秒滑动窗口内的 RPM，期间该租户的对话请求也会被拒绝。</p>
+  <div class="grid3 q-stats">
+    <div class="kpi"><span>放行</span><b id="q-ok" class="ok">0</b></div>
+    <div class="kpi"><span>限流 429</span><b id="q-429" class="warn-t">0</b><small id="q-reason"></small></div>
+    <div class="kpi"><span>其他错误</span><b id="q-err" class="bad-t">0</b></div>
+  </div>
+  <div class="card"><div class="card-h"><h3>每个请求的结果</h3><span class="muted">按完成顺序排列</span></div><div id="q-grid" class="q-grid"><p class="empty">尚未运行</p></div></div>
+  <div class="card"><div class="card-h"><h3>累计拒绝原因</h3><span class="muted">agentgate_quota_rejections_total</span></div><div id="q-metrics"></div></div>
+</section>
+
+<!-- ============ 配置中心 ============ -->
+<section id="tab-config" class="tab" hidden>
+  <div class="page-h"><h2>配置中心</h2><p class="muted">通过 <code>GET/PUT /admin/config</code> 读取和全量替换配置。网关先校验并写入 PostgreSQL，再原子替换进程内快照，无需重启。</p></div>
+  <div class="actions"><button class="ghost" id="cfg-load">重新读取</button><button class="btn" id="cfg-save">校验并应用</button><span id="cfg-msg" class="muted"></span></div>
+  <div class="grid2">
+    <div class="card form">
+      <div class="card-h"><h3>路由与缓存</h3></div>
+      <div class="row3">
+        <label>路由策略<select id="cfg-Strategy"><option>prefix_hash</option><option>round_robin</option><option>least_conn</option></select></label>
+        <label>负载系数 Factor<input id="cfg-Factor" type="number" step="0.05" min="1"></label>
+        <label>首块超时 FirstMS<input id="cfg-FirstMS" type="number" min="1"></label>
+      </div>
+      <div class="row3">
+        <label>缓存 TTL（秒）<input id="cfg-TTL" type="number" min="1"></label>
+        <label>语义阈值<input id="cfg-Threshold" type="number" step="0.01" min="0" max="1"></label>
+        <label class="check"><input type="checkbox" id="cfg-FailOpen"> Redis 故障时放行</label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>推理节点与模型路由</h3></div>
+      <div id="cfg-nodes"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h3>租户</h3><span class="muted">列表字段用逗号分隔，支持 glob 通配</span></div>
+    <div class="table-wrap"><table class="tbl edit"><thead><tr><th>ID</th><th>模型</th><th>允许工具</th><th>拒绝工具</th><th>RPM</th><th>TPM</th><th>SSE</th><th>会话 Token</th><th>会话成本</th><th>结果脱敏</th></tr></thead><tbody id="cfg-tenants"></tbody></table></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><div class="card-h"><h3>MCP 上游与工具策略</h3></div><div id="cfg-servers"></div></div>
+    <div class="card"><details><summary><b>原始 JSON（高级）</b></summary><p class="muted small">在此编辑后点击「从 JSON 应用」。</p><textarea id="cfg-raw" rows="14" class="code"></textarea><div class="actions"><button class="ghost" id="cfg-raw-apply">从 JSON 应用</button></div></details></div>
+  </div>
+</section>
+
+<!-- ============ 评测报告 ============ -->
+<section id="tab-bench" class="tab" hidden>
+  <div class="page-h"><h2>评测报告</h2><p class="muted">数据来自仓库 BENCHMARK.md 与 reports/ 目录：本机 Docker Desktop + WSL Ubuntu，四个模拟推理节点，Redis 7。</p></div>
+  <div class="kpis four">
+    <div class="kpi"><span>前缀命中率</span><b>86.25%</b><small>轮询 54.58% → 前缀路由</small></div>
+    <div class="kpi"><span>平均首块时间</span><b>−61.3%</b><small>235.22 ms → 91.13 ms</small></div>
+    <div class="kpi"><span>1000 路 SSE 网关 P99</span><b>1.053 ms</b><small>分批建连，三轮中位数</small></div>
+    <div class="kpi"><span>真实模型业务评测</span><b>35 / 36</b><small>DeepSeek · 审批前写入 0 次</small></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><div class="card-h"><h3>前缀路由 vs 轮询</h3><span class="muted">60 会话 × 8 轮</span></div><div id="b-route"></div></div>
+    <div class="card"><div class="card-h"><h3>网关首块前开销 P99 优化</h3><span class="muted">单位 ms，越低越好</span></div><div id="b-p99"></div></div>
+  </div>
+  <div class="grid3">
+    <div class="card"><div class="card-h"><h3>故障演练</h3></div><p class="big">480 / 480</p><p class="muted">两个节点分别注入 503 与 429，12 个请求在首块前切换节点，其余绕过已熔断节点。</p></div>
+    <div class="card"><div class="card-h"><h3>L2 语义缓存</h3></div><p class="big">0.9841</p><p class="muted">“什么是安全库存？”与“请问什么是安全库存？”的余弦相似度，第二次返回 HIT-SEMANTIC；写操作类问题跳过向量检索。</p></div>
+    <div class="card"><div class="card-h"><h3>ERP 业务联调</h3></div><p class="big">3/3 · 3/3</p><p class="muted">审批通过与拒绝分支各 3 条全部通过，145 次模型响应全部 HTTP 200，未观察到审批前写入。</p></div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">AgentGate · MIT · <a href="https://github.com/wodrake/AgentGate" target="_blank" rel="noopener">GitHub</a> · <a href="/metrics" target="_blank">/metrics</a> · 演示凭据均为公开测试值</footer>
+
+<dialog id="keys">
+  <form method="dialog" class="form">
+    <h3>演示凭据</h3>
+    <p class="muted small">仅保存在本浏览器 localStorage。接入真实模型前请更换全部演示凭据。</p>
+    <label>reader 租户 Key<input id="key-reader"></label>
+    <label>writer 租户 Key<input id="key-writer"></label>
+    <label>管理令牌 AG_ADMIN<input id="key-admin"></label>
+    <div class="actions"><button class="btn" value="save" id="key-save">保存</button><button class="ghost" value="cancel">取消</button></div>
+  </form>
+</dialog>
+<div id="toast" class="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
