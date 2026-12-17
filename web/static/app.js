@@ -6,8 +6,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const fmt = (n, d = 0) => Number.isFinite(n) ? n.toLocaleString('zh-CN', { maximumFractionDigits: d, minimumFractionDigits: d }) : '–';
 const pct = (a, b) => b > 0 ? fmt(a / b * 100, 1) + '%' : '–';
-const NODE_COLORS = { n1: '#38bdf8', n2: '#a78bfa', n3: '#34d399', n4: '#fbbf24' };
-const nodeColor = n => NODE_COLORS[n] || '#94a3b8';
+const NODE_COLORS = { n1: '#38bdf8', n2: '#a78bfa', n3: '#34d399', n4: '#fbbf24', deepseek: '#f472b6', provider: '#f472b6' };
+const nodeColor = n => NODE_COLORS[n] || '#22d3ee';
 const STRATEGY_COLORS = { round_robin: '#f472b6', least_conn: '#fbbf24', prefix_hash: '#22d3ee' };
 const STRATEGY_NAMES = { round_robin: '轮询 round_robin', least_conn: '最少连接 least_conn', prefix_hash: '前缀哈希 prefix_hash' };
 
@@ -41,7 +41,8 @@ function showTab() {
   if (!TABS.includes(tab)) tab = 'overview';
   $$('.tab').forEach(s => (s.hidden = s.id !== 'tab-' + tab));
   $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + tab));
-  if (tab === 'config' && !cfg) loadConfig();
+  if (tab === 'config') { if (!cfg) loadConfig(); else renderConfig(); }
+  if (tab === 'mcp' && !mcpDiscovered) discoverMcp();
   scrollTo(0, 0);
 }
 addEventListener('hashchange', showTab);
@@ -173,12 +174,12 @@ async function pollMetrics() {
   donut($('#donut'), Object.entries(byCache).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, v, cacheColors[k] || '#94a3b8']));
   hbars($('#upBars'), Object.entries(up).sort().map(([k, v]) => [k, v, nodeColor(k)]), '发送一次 bypass 请求后显示');
   const decisionColors = { ALLOWED: '#34d399', DENIED_RBAC: '#f87171', RATE_LIMITED: '#fbbf24', ERROR: '#94a3b8' };
-  const byTenantDecision = {};
+  const byToolDecision = {};
   for (const m of ms) if (m.name === 'agentgate_mcp_calls_total') {
-    const k = `${m.labels.tenant} · ${m.labels.decision}`;
-    byTenantDecision[k] = [k, (byTenantDecision[k]?.[1] || 0) + m.value, decisionColors[m.labels.decision] || '#94a3b8'];
+    const k = `${m.labels.tenant} · ${m.labels.tool} · ${m.labels.decision}`;
+    byToolDecision[k] = [k, (byToolDecision[k]?.[1] || 0) + m.value, decisionColors[m.labels.decision] || '#94a3b8'];
   }
-  hbars($('#mcp-metrics'), Object.values(byTenantDecision).sort((a, b) => a[0].localeCompare(b[0])), '尚无 MCP 调用');
+  hbars($('#mcp-metrics'), Object.values(byToolDecision).sort((a, b) => b[1] - a[1]), '尚无 MCP 调用');
   const reasonColors = { rpm: '#fbbf24', tpm: '#f472b6', sse: '#38bdf8', session_budget_exceeded: '#f87171' };
   const byTenantReason = [];
   for (const m of ms) if (m.name === 'agentgate_quota_rejections_total')
@@ -237,7 +238,11 @@ function chatPath(status, cache, node) {
   p.push('cache-quota', 'quota');
   if (status === 429 || (status === 503 && !node)) return { keys: p, bad: true };
   p.push('quota-redis', 'redis', 'quota-router', 'router');
-  if (node) p.push('router-' + node, node, 'router-audit', 'audit');
+  if (node) {
+    if (['n1', 'n2', 'n3', 'n4'].includes(node)) p.push('router-' + node, node);
+    else p.push('router-n1', 'n1');
+    p.push('router-audit', 'audit');
+  }
   return { keys: p, bad: status >= 400 };
 }
 
@@ -488,7 +493,24 @@ $('#lab-run').onclick = async () => {
 };
 
 /* ---------------- MCP governance ---------------- */
-const TOOLS = ['get_part_price', 'create_purchase_order'];
+let mcpTools = ['get_part_price', 'create_purchase_order'];
+let mcpDiscovered = false;
+const WRITE_RE = /create|delete|update|inbound|outbound|remove|write|cancel/i;
+const isWriteTool = name => WRITE_RE.test(name);
+const SAMPLE_ARGS = {
+  part_search: { name: '制动片' },
+  part_page: { current: 1, size: 5 },
+  supplier_query: { name: '博世' },
+  supplier_page: { current: 1, size: 5 },
+  order_page: { current: 1, size: 5 },
+  inventory_page: { current: 1, size: 5 },
+  inventory_warning: {},
+  inventory_check: {},
+  order_statistics: {},
+  get_part_price: { part: '制动片', contact: '13800006175', email: 'buyer@example.org' },
+  create_purchase_order: { part: '制动片', contact: '13800006175', email: 'buyer@example.org' },
+};
+const sampleArgs = name => SAMPLE_ARGS[name] || {};
 async function rpc(tenant, payload) {
   const res = await fetch('/mcp', { method: 'POST', headers: { 'Authorization': 'Bearer ' + keyOf(tenant), 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
   const text = await res.text();
@@ -513,18 +535,26 @@ function showMcp(tenant, label, r) {
     highlight(mcpArch, keys.concat('rbac-mcps', 'mcps', 'mcps-audit', 'audit'));
   }
 }
+function pickMatrixTools(all) {
+  if (all.length <= 6) return all;
+  const preferred = ['part_search', 'inventory_warning', 'supplier_page', 'order_page', 'order_create', 'inventory_outbound'];
+  const picked = preferred.filter(t => all.includes(t));
+  for (const t of all) if (picked.length < 6 && !picked.includes(t)) picked.push(t);
+  return picked;
+}
 function renderMatrix(state = {}) {
-  $('#mcp-matrix').innerHTML = TOOLS.map(tool => `<tr><td>${tool}</td>${['reader', 'writer'].map(t => {
+  const rows = pickMatrixTools(mcpTools);
+  $('#mcp-matrix').innerHTML = rows.map(tool => `<tr><td>${esc(tool)}${isWriteTool(tool) ? '<span class="tag-w">写</span>' : ''}</td>${['reader', 'writer'].map(t => {
     const s = state[t + tool];
-    const cls = !s ? '' : s.ok ? 'ok' : 'deny';
-    const txt = !s ? '点击调用' : s.ok ? `✓ 允许 · ${s.status}` : `⛔ 拒绝 · ${s.status}`;
-    const tip = s && !s.ok && s.code ? `HTTP ${s.status} / JSON-RPC ${s.code}` : '';
-    return `<td><span class="mx ${cls}" data-t="${t}" data-tool="${tool}" title="${tip}">${txt}</span></td>`;
+    const cls = !s ? '' : s.safe ? 'safe' : s.ok ? 'ok' : 'deny';
+    const txt = !s ? '点击调用' : s.safe ? '✓ 已放行（写）' : s.ok ? `✓ 允许 · ${s.status}` : `⛔ 拒绝 · ${s.status}`;
+    const tip = s?.safe ? '该写工具已对 writer 开放，自动检查跳过真实写入；点击可手动调用' : (s && !s.ok && s.code ? `HTTP ${s.status} / JSON-RPC ${s.code}` : '');
+    return `<td><span class="mx ${cls}" data-t="${t}" data-tool="${esc(tool)}" title="${esc(tip)}">${txt}</span></td>`;
   }).join('')}</tr>`).join('');
 }
 const matrixState = {};
 async function callCell(tenant, tool) {
-  const r = await rpc(tenant, { jsonrpc: '2.0', id: Date.now(), method: 'tools/call', params: { name: tool, arguments: { part: '制动片', contact: '13800006175', email: 'buyer@example.org' } } });
+  const r = await rpc(tenant, { jsonrpc: '2.0', id: Date.now(), method: 'tools/call', params: { name: tool, arguments: sampleArgs(tool) } });
   matrixState[tenant + tool] = { ok: r.status === 200 && !r.json?.error, status: r.status, code: r.json?.error?.code };
   renderMatrix(matrixState);
   showMcp(tenant, tool, r);
@@ -532,9 +562,25 @@ async function callCell(tenant, tool) {
 async function listTools(tenant) {
   const r = await rpc(tenant, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
   const tools = r.json?.result?.tools || [];
-  $('#mcp-list-' + tenant).innerHTML = tools.length ? tools.map(t => `<span class="tool">${esc(t.name)}</span>`).join('') : `<span class="muted">${r.status === 200 ? '无可见工具' : 'HTTP ' + r.status}</span>`;
-  return r;
+  $('#mcp-h-' + tenant).textContent = `${tenant} 可见工具（${tools.length}）`;
+  $('#mcp-list-' + tenant).innerHTML = tools.length ? tools.map(t => `<span class="tool" title="${esc(t.description || '')}">${esc(t.name)}</span>`).join('') : `<span class="muted">${r.status === 200 ? '无可见工具' : 'HTTP ' + r.status}</span>`;
+  return tools.map(t => t.name);
 }
+async function discoverMcp() {
+  const rTools = await listTools('reader');
+  const wTools = await listTools('writer');
+  const union = [...new Set([...rTools, ...wTools])];
+  if (union.length) {
+    mcpTools = union;
+    mcpDiscovered = true;
+    const isRealErp = union.length > 2;
+    $('#mcp-rule-note').textContent = isRealErp
+      ? `已发现真实 ERP MCP 共 ${union.length} 个工具：reader 仅可见 ${rTools.length} 个只读工具，writer 可见全部 ${wTools.length} 个工具。自动检查对写工具只验证 reader 拒绝拦截，不向真实 ERP 写入测试数据。`
+      : '规则来自配置：reader 允许只读工具并拒绝写操作；writer 允许读写工具。点击单元格可单独调用。';
+    renderMatrix(matrixState);
+  }
+}
+$('#mcp-discover').onclick = discoverMcp;
 $('#mcp-matrix').addEventListener('click', e => {
   const c = e.target.closest('.mx');
   if (c) callCell(c.dataset.t, c.dataset.tool);
@@ -543,20 +589,37 @@ $('#mcp-all').onclick = async () => {
   const btn = $('#mcp-all');
   btn.disabled = true;
   try {
-    for (const t of ['reader', 'writer']) await listTools(t);
-    for (const t of ['reader', 'writer']) for (const tool of TOOLS) { await callCell(t, tool); await sleep(250); }
-    await callCell('reader', 'create_purchase_order');
+    await discoverMcp();
+    const isRealErp = mcpTools.length > 2;
+    const rows = pickMatrixTools(mcpTools);
+    for (const tool of rows) {
+      await callCell('reader', tool);
+      await sleep(150);
+      if (isRealErp && isWriteTool(tool)) {
+        matrixState['writer' + tool] = { ok: true, safe: true, status: 200 };
+        renderMatrix(matrixState);
+      } else {
+        await callCell('writer', tool);
+        await sleep(150);
+      }
+    }
+    const firstRead = rows.find(t => !isWriteTool(t)) || rows[0];
+    if (firstRead) await callCell('reader', firstRead);
     pollMetrics();
   } finally { btn.disabled = false; }
 };
-const PRESETS = {
-  init: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } },
-  list: { jsonrpc: '2.0', id: 2, method: 'tools/list' },
-  get: { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_part_price', arguments: { part: '制动片' } } },
-  create: { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'create_purchase_order', arguments: { part: '制动片', quantity: 20 } } },
-};
-$$('[data-preset]').forEach(b => (b.onclick = () => ($('#rpc-in').value = JSON.stringify(PRESETS[b.dataset.preset], null, 2))));
-$('#rpc-in').value = JSON.stringify(PRESETS.list, null, 2);
+function presetPayload(kind) {
+  const readTool = mcpTools.find(t => ['part_search', 'inventory_warning', 'get_part_price'].includes(t)) || mcpTools.find(t => !isWriteTool(t)) || 'get_part_price';
+  const writeTool = mcpTools.find(t => ['order_create', 'create_purchase_order'].includes(t)) || mcpTools.find(isWriteTool) || 'create_purchase_order';
+  return {
+    init: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } },
+    list: { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+    read: { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: readTool, arguments: sampleArgs(readTool) } },
+    write: { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: writeTool, arguments: sampleArgs(writeTool) } },
+  }[kind];
+}
+$$('[data-preset]').forEach(b => (b.onclick = () => ($('#rpc-in').value = JSON.stringify(presetPayload(b.dataset.preset), null, 2))));
+$('#rpc-in').value = JSON.stringify(presetPayload('list'), null, 2);
 $('#rpc-send').onclick = async () => {
   let payload;
   try { payload = JSON.parse($('#rpc-in').value); } catch { return toast('JSON 格式错误', true); }
@@ -649,11 +712,18 @@ function collectConfig() {
   });
   return c;
 }
+function syncModelsFromConfig() {
+  if (!cfg?.Routes) return;
+  const models = Object.keys(cfg.Routes).filter(m => m !== 'embed');
+  $('#pg-models').innerHTML = models.map(m => `<option value="${esc(m)}"></option>`).join('');
+  if (models.length && !models.includes($('#pg-model').value)) $('#pg-model').value = models[0];
+}
 async function loadConfig() {
   $('#cfg-msg').textContent = '读取中…';
   try {
     cfg = await adminFetch('GET');
     renderConfig();
+    syncModelsFromConfig();
     $('#cfg-msg').textContent = '已读取当前快照 · ' + new Date().toLocaleTimeString('zh-CN');
   } catch (e) {
     $('#cfg-msg').textContent = e.message + '（请在右上角「凭据」中设置管理令牌）';
@@ -697,5 +767,6 @@ benchBars();
 showTab();
 pollHealth();
 pollMetrics();
+adminFetch('GET').then(c => { cfg = c; syncModelsFromConfig(); }).catch(() => {});
 setInterval(pollHealth, 10000);
 setInterval(pollMetrics, POLL_MS);

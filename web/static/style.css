@@ -127,6 +127,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:8px}
 .legend i{width:10px;height:10px;border-radius:3px}
 .legend b{margin-left:auto}
 .hb{display:grid;grid-template-columns:110px 1fr 70px;align-items:center;gap:10px;font-size:13px;margin:7px 0}
+#mcp-metrics .hb{grid-template-columns:280px 1fr 60px}
 .hb span{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hb b{text-align:right;font-variant-numeric:tabular-nums}
 .hb-track{height:10px;background:#0c1426;border-radius:99px;overflow:hidden}
@@ -184,7 +185,10 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:8px}
 .mx:hover{border-color:var(--accent);color:var(--accent)}
 .mx.ok{border:1px solid rgba(52,211,153,.5);color:var(--ok);background:rgba(52,211,153,.08)}
 .mx.deny{border:1px solid rgba(248,113,113,.5);color:var(--bad);background:rgba(248,113,113,.08)}
+.mx.safe{border:1px solid rgba(251,191,36,.45);color:var(--warn);background:rgba(251,191,36,.08)}
+.tag-w{font-family:inherit;font-size:10.5px;margin-left:6px;padding:1px 5px;border-radius:4px;background:rgba(251,191,36,.14);color:var(--warn);border:1px solid rgba(251,191,36,.35)}
 .tenants-vis{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0 6px}
+.tenants-vis .chips{max-height:170px;overflow:auto;padding-right:4px}
 .tenants-vis h4{font-size:13px;color:var(--muted);font-weight:500}
 .tool{font-family:Consolas,monospace;font-size:12px;padding:4px 9px;border-radius:7px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.35);color:#d6ccff}
 mark{background:rgba(251,191,36,.22);color:#ffd977;border-radius:3px;padding:0 2px}

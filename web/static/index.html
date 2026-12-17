@@ -117,7 +117,7 @@
         <select id="pg-tenant"><option value="reader">reader · 只读租户</option><option value="writer">writer · 写租户</option></select>
       </label>
       <div class="row2">
-        <label>逻辑模型<input id="pg-model" value="chat"></label>
+        <label>逻辑模型<input id="pg-model" list="pg-models" value="chat"><datalist id="pg-models"><option value="chat"></option></datalist></label>
         <label>会话 ID（X-Session-Id）<div class="inline"><input id="pg-session" value="purchase-01"><button class="ghost sm" id="pg-newsession" type="button">新会话</button></div></label>
       </div>
       <label>系统提示（可选）<textarea id="pg-system" rows="2" placeholder="你是采购助手，负责比较供应商交期与报价。"></textarea></label>
@@ -175,13 +175,13 @@
   <div class="page-h"><h2>MCP 工具治理</h2><p class="muted">同一个 MCP 上游，不同租户看到的工具不同；即便绕过发现直接调用，执行前也会再次鉴权。返回内容按规则脱敏，并写入审计。</p></div>
   <div class="split">
     <div class="card">
-      <div class="card-h"><h3>权限矩阵</h3><button class="btn sm" id="mcp-all">运行全部检查</button></div>
+      <div class="card-h"><h3>权限矩阵</h3><div class="inline"><button class="ghost sm" id="mcp-discover">发现工具</button><button class="btn sm" id="mcp-all">运行安全检查</button></div></div>
       <div class="table-wrap"><table class="tbl matrix"><thead><tr><th>工具</th><th>reader（只读）</th><th>writer（写）</th></tr></thead><tbody id="mcp-matrix"></tbody></table></div>
       <div class="tenants-vis">
-        <div><h4>reader 可见工具</h4><div id="mcp-list-reader" class="chips"><span class="muted">尚未发现</span></div></div>
-        <div><h4>writer 可见工具</h4><div id="mcp-list-writer" class="chips"><span class="muted">尚未发现</span></div></div>
+        <div><h4 id="mcp-h-reader">reader 可见工具</h4><div id="mcp-list-reader" class="chips"><span class="muted">尚未发现</span></div></div>
+        <div><h4 id="mcp-h-writer">writer 可见工具</h4><div id="mcp-list-writer" class="chips"><span class="muted">尚未发现</span></div></div>
       </div>
-      <p class="muted small">规则来自配置：reader 允许 <code>get_*</code> <code>list_*</code> <code>query_*</code>，拒绝 <code>*create_*</code> 等；writer 仅允许 <code>get_part_price</code> 与 <code>create_purchase_order</code>。点击单元格可单独调用。</p>
+      <p class="muted small" id="mcp-rule-note">点击「发现工具」实时拉取上游 MCP 工具并按租户 RBAC 裁剪；点击矩阵单元格可单独调用，自动检查不会向真实 ERP 执行写操作。</p>
     </div>
     <div class="stack">
       <div class="card"><div class="card-h"><h3>调用链路</h3><span id="mcp-status" class="pill">未调用</span></div><div id="mcp-arch" class="arch-wrap"></div></div>
@@ -190,12 +190,12 @@
   </div>
   <div class="card">
     <div class="card-h"><h3>JSON-RPC 控制台</h3>
-      <div class="inline">
+      <div class="inline" id="rpc-presets">
         <select id="rpc-tenant"><option value="reader">reader</option><option value="writer">writer</option></select>
         <button class="ghost sm" data-preset="init">initialize</button>
         <button class="ghost sm" data-preset="list">tools/list</button>
-        <button class="ghost sm" data-preset="get">调用 get_part_price</button>
-        <button class="ghost sm" data-preset="create">调用 create_purchase_order</button>
+        <button class="ghost sm" data-preset="read">只读工具示例</button>
+        <button class="ghost sm" data-preset="write">写工具越权测试</button>
       </div>
     </div>
     <div class="split even">

@@ -2,7 +2,7 @@
 
 **AgentGate 是一个用 Go 编写的 LLM 与 MCP 统一网关。** 它为多轮 Agent 请求选择推理节点，在模型调用前检查租户和会话预算，并在工具调用前执行权限校验。
 
-[可视化控制台](#可视化控制台) · [快速开始](#快速开始) · [架构与目录](#架构与目录) · [运行实验](#运行实验) · [评测记录](BENCHMARK.md) · [MIT 许可](LICENSE)
+[可视化控制台](#可视化控制台) · [快速开始](#快速开始) · [接入真实业务系统](#接入真实业务系统) · [架构与目录](#架构与目录) · [运行实验](#运行实验) · [评测记录](BENCHMARK.md) · [MIT 许可](LICENSE)
 
 ![AgentGate 控制台总览](docs/screenshots/overview.png)
 
@@ -68,6 +68,54 @@ rpc demo-writer "$order"
 ```bash
 docker compose exec pg psql -U gate -c 'SELECT * FROM mcp_audit_logs ORDER BY created_at DESC LIMIT 5'
 ```
+
+## 接入真实业务系统
+
+将现有的 OpenAI SDK / LangGraph / FastMCP 业务 Agent 接入 AgentGate **无需改动业务代码**，只需三步把模型与 MCP 流量切到网关（以接入 [ERP 智能采购助手](https://github.com/wodrake/ERP-AGENT-open-source) 为例）：
+
+### 1. 注入真实上游密钥并打通宿主机 MCP
+
+仓库提供可选编排覆盖文件 [deploy/compose.erp-live.yaml](deploy/compose.erp-live.yaml)，用于向网关注入供应商密钥（如 `AG_UPSTREAM_DEEPSEEK`）并暴露 `host.docker.internal` 以访问宿主机上的业务 MCP 服务：
+
+```bash
+export AG_UPSTREAM_DEEPSEEK="sk-你的真实密钥"
+docker compose -f compose.yaml -f deploy/compose.erp-live.yaml up -d
+```
+
+### 2. 配置上游模型节点、MCP Server 与租户 RBAC
+
+可通过控制台「配置中心」或 `PUT /admin/config` 热更新配置（无需重启网关）：
+
+- **上游节点与路由**：新增真实节点（例如 `deepseek: {url: "https://api.deepseek.com/v1", keyenv: "AG_UPSTREAM_DEEPSEEK"}`）并映射逻辑模型（如 `deepseek-flash: [["deepseek"]]`）；同时保留本地模拟节点 `chat` 供压测与对照实验，开启推理/思考模式时建议将 `firstms` 调大至 `90000`。
+- **上游 MCP 服务**：将 `servers.erp` 指向宿主机业务 FastMCP（如 `url: "http://host.docker.internal:9000/sse", sse: true`）。
+- **双租户权限隔离**：
+  - 只读租户（`reader`）：`allow: ["*"]`，`deny: ["*create*", "*delete*", "*update*", "*inbound*", "*outbound*"]`，`inline: true`（发现阶段仅暴露 15 个只读工具，调用写工具直接 `403 / -32003`，返回体自动脱敏）；
+  - 写租户（`writer`）：开放全部 23 个工具，配合业务侧 HITL 审批执行写操作，并对高危工具（如 `order_create`、`inventory_outbound`）配置独立 RPM 与超时。
+
+### 3. 修改业务 Agent 环境变量（零代码侵入）
+
+业务侧不再保存真实模型 API Key，仅持有 AgentGate 签发的虚拟密钥：
+
+```bash
+# LLM 流量走 AgentGate（兼容 OpenAI SDK / LangChain / LangGraph）
+export LLM_BASE_URL="http://127.0.0.1:18080/v1"
+export DEEPSEEK_API_KEY="demo-writer"      # 替换为你的虚拟 Key
+export LLM_MODEL="deepseek-flash"
+
+# 方式 A：支持自定义 Header 的 MCP 客户端直连 AgentGate
+# POST http://127.0.0.1:18080/mcp  (Authorization: Bearer <虚拟 Key>)
+
+# 方式 B：不带鉴权头的旧版 SSE MCP 客户端（如 langchain-mcp-adapters）
+# 启动随仓自带的轻量边车 cmd/erp-bridge，自动补齐 Bearer 头后转发到网关
+AG_URL="http://127.0.0.1:18080" AG_ERP_KEY="demo-writer" go run ./cmd/erp-bridge &
+export MCP_SERVER_URL="http://127.0.0.1:19001/mcp"
+```
+
+启动业务 Agent 发起真实采购对话后，即可在 `http://127.0.0.1:18080/ui/` 实时查看：
+- **总览**：真实上游节点（如 `deepseek`）调用次数、Token 用量、前缀缓存命中率与网关首块开销；
+- **工具治理**：自动发现全部真实业务工具（如 ERP 的 15 只读 / 23 全量工具）、租户 RBAC 拦截矩阵、脱敏后的真实返回结果及按工具维度的审计统计。
+
+![接入真实 ERP FastMCP（23 个工具）后的工具治理视图](docs/screenshots/erp-live-mcp.png)
 
 ## 架构与目录
 

@@ -1,0 +1,10 @@
+# Optional overlay for connecting AgentGate to a real upstream LLM
+# and a host-side MCP server (for example ERP-AGENT FastMCP on :9000).
+# Usage:
+#   AG_UPSTREAM_DEEPSEEK=sk-... docker compose -f compose.yaml -f deploy/compose.erp-live.yaml up -d
+services:
+  gateway:
+    environment:
+      AG_UPSTREAM_DEEPSEEK: ${AG_UPSTREAM_DEEPSEEK:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
