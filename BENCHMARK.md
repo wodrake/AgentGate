@@ -1,5 +1,62 @@
 # AgentGate 本机验收记录
 
+## 第三轮验收 · 常驻网关与真实依赖端到端实测
+
+2026 年 12 月 18 日。所有请求由宿主机独立客户端经真实 TCP 发往常驻 Docker 容器 `agentgate-gateway-1`（`http://127.0.0.1:18080`），背后挂载常驻 Redis 7、PostgreSQL 16 异步批量审计、本地 ONNX 向量容器、真实 DeepSeek 云端 API 与真实 ERP FastMCP（连接线上 ERP 后端）。本轮消除了此前 `cmd/bench` 将客户端、网关和模拟上游放在同一 Go 进程内带来的调度争抢。
+
+### 1. 真实 DeepSeek 多轮前缀缓存与常驻网关开销
+
+独立客户端经由常驻网关请求 `deepseek-flash`（`stream: true`、`stream_options.include_usage: true`、`thinking.type: disabled`、`X-Cache-Control: bypass`），共 6 个采购会话 × 5 轮 = 30 次流式请求，每会话携带约 4,565 token 的采购制度长系统提示与稳定 `X-Session-Id`。[原始数据](reports/real-deepseek-prefix.json)
+
+| 指标 | 实测结果 |
+| --- | --- |
+| 请求成功率 | 30 / 30（100%） |
+| 第 1 轮平均首块延迟 / `cached_tokens` 占比 | 251.95 ms / 79.44%（首会话首轮 0% 冷启动，后续会话复用共享制度前缀） |
+| 第 2–5 轮平均首块延迟 / `cached_tokens` 占比 | 140.60 ms（-44.2%） / **95.85%**（最高 **97.03%**，109,184 / 113,921 prompt tokens） |
+| 常驻网关自身开销 `X-Gateway-Us` | P50 **0.540 ms** · P95 **1.096 ms** · P99 **2.465 ms** · 均值 **0.649 ms** |
+| 网关分阶段中位数（P50） | 读入与准备 0.277 ms · Redis 准入 0.235 ms · 路由 0.014 ms |
+
+常驻网关在真实云端模型前面引入的增量开销低于端到端 TTFT 的 0.5%。
+
+### 2. 真实 L1/L2 缓存加速与语义误命中率（FPR）评测
+
+使用真实 `deepseek-chat`（纯文本非思考模式、`temperature: 0`、`X-Cache-Policy: semantic`）搭配常驻本地 ONNX 量化版 `paraphrase-multilingual-MiniLM-L12-v2`（默认余弦阈值 0.95）：
+
+- **端到端加速比（10 条采购 FAQ）**：
+  - `MISS`（真实 DeepSeek）：平均 TTFT **170.07 ms**（P50 168.64 ms）
+  - `HIT-EXACT`（Redis L1）：平均 TTFT **1.46 ms**（P50 1.30 ms，**-99.1%**，约 116×）
+  - `HIT-SEMANTIC`（ONNX + Redis L2）：平均 TTFT **8.09 ms**（P50 7.86 ms，**-95.2%**，约 21×）
+- **语义召回与误命中率（50 条实测集）**：
+  - 20 条正样本改写：命中 **14 / 20（70.0% 召回率）**，体现 0.95 阈值偏向高精确保守策略。
+  - 30 条负样本（10 条高危/个人/实时/写操作、10 条不同采购概念、10 条否定/反向对抗问法）：**0 / 30 误命中（0.0% FPR）**。
+- **边界说明**：当上游使用默认思考模式的 `deepseek-flash` 返回 `reasoning_content` 时，网关 `x.unsafe` 守卫会主动跳过文本缓存，避免丢失推理轨迹。该 50 条样本集用于验证高危拦截与常见同义改写，仍不等同于线上大规模长尾语料分布。[原始数据](reports/real-cache-eval.json)
+
+### 3. 真实 ERP FastMCP 代理开销与 RBAC 拦截延迟
+
+对比独立客户端直连宿主机真实 ERP FastMCP（`127.0.0.1:9000/sse`，下游为真实 ERP 后端）与经过常驻 AgentGate 容器（`127.0.0.1:18080/mcp`，含鉴权、RBAC、脱敏与 PG 异步审计），连续调用 `part_search`、`supplier_page`、`inventory_warning` 各 20 轮（每组 60 次），另测 60 次 `reader` 越权调用写工具（`order_create` / `inventory_outbound`）。[原始数据](reports/real-erp-mcp-bench.json)
+
+| 路径 | 成功/拦截 | 均值 ms | P50 ms | P95 ms | P99 ms | 相对直连 P50 增量 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 直连 ERP FastMCP（`:9000/sse`） | 60 / 60 | 78.90 | 61.51 | 93.29 | 647.00 | 基线 |
+| 经 AgentGate（`writer`，RBAC + PG 审计） | 60 / 60 | 78.94 | 65.04 | 105.40 | 338.97 | +3.53 ms |
+| 经 AgentGate（`reader`，+ 内联 PII 脱敏） | 60 / 60 | 85.86 | 65.66 | 112.02 | 319.84 | +4.15 ms（20/20 供应商脱敏） |
+| AgentGate RBAC 快速拒绝（403 / `-32003`） | 60 / 60 | 0.91 | **0.80** | 1.33 | **2.17** | 未触达下游 ERP |
+
+### 4. 外部独立客户端压测常驻 Docker 网关（含 PG 16 真实审计落盘）
+
+使用宿主机独立 Go 压测程序（独立连接池）压测常驻 Docker 容器 `agentgate-gateway-1`（上游为 4 个独立容器 `llm1`–`llm4`，挂载 Redis 7 与 PostgreSQL 16 异步审计）。[原始数据](reports/real-daemon-concurrency.json)
+
+| 模式 | 成功数 | 网关 P50 ms | 网关 P95 ms | 网关 P99 ms | 较同进程 `cmd/bench` P99 变化 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `steady` 分批 1000 路 SSE | 1000 / 1000 | 0.404 | 0.754 | **1.038** | 1.053 → 1.038 ms（持平） |
+| `burst` 突发 1000 路 SSE（0.86s 完成） | 1000 / 1000 | 1.210 | 17.812 | **27.876** | 117.679 → 27.876 ms（**-76.3%**） |
+| `json` 20 并发 480 请求（85.6% 前缀命中） | 480 / 480 | 0.417 | 2.247 | **2.793** | 26.427 → 2.793 ms（**-89.4%**） |
+
+- **PostgreSQL 异步审计完整性**：压测前 `gateway_events` 共 1,000 行，压测后 3,481 行，净增 **2,481 / 2,481**（1 次预热 + 2,480 次压测全部入库），`agentgate_audit_dropped_total = 0`。
+- **容器资源占用**：连续吸收 2,481 次高并发请求后，`agentgate-gateway-1` 内存占用 **93.88 MiB**。
+
+---
+
 ## 第二轮验收 · 真实 DeepSeek 与网关优化
 
 ### 业务与模型

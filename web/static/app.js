@@ -744,6 +744,13 @@ $('#cfg-raw-apply').onclick = () => {
 
 /* ---------------- benchmark report (static data from BENCHMARK.md) ---------------- */
 function benchBars() {
+  const real = [
+    ['真实 DeepSeek FAQ 缓存 TTFT 均值（ms）', [['MISS 云端', 170.07, '#64748b'], ['L2 ONNX 语义', 8.09, '#a78bfa'], ['L1 Redis 精确', 1.46, '#34d399']], ''],
+    ['真实 ERP FastMCP 60 次调用 P50（ms）', [['直连 FastMCP', 61.51, '#64748b'], ['代理 + 审计', 65.04, '#38bdf8'], ['代理 + 内联脱敏', 65.66, '#a78bfa'], ['RBAC 403 拦截', 0.8, '#34d399']], ''],
+  ];
+  $('#b-real').innerHTML = real.map((g, i) => `<div class="bgroup"><h4>${g[0]}</h4><div id="brl-${i}"></div></div>`).join('');
+  real.forEach((g, i) => hbars($('#brl-' + i), g[1].map(e => [...e, g[2]])));
+
   const groups = [
     ['前缀命中率 %', [['轮询', 54.58, '#f472b6'], ['前缀路由', 86.25, '#22d3ee']], '%'],
     ['平均首块时间 ms', [['轮询', 235.22, '#f472b6'], ['前缀路由', 91.13, '#22d3ee']], ''],
@@ -752,12 +759,12 @@ function benchBars() {
   $('#b-route').innerHTML = groups.map((g, i) => `<div class="bgroup"><h4>${g[0]}</h4><div id="br-${i}"></div></div>`).join('');
   groups.forEach((g, i) => hbars($('#br-' + i), g[1].map(e => [...e, g[2]])));
   const p99 = [
-    ['steady 分批 SSE', 2.829, 1.053],
-    ['load 突发 SSE', 335.967, 117.679],
-    ['json 非流式', 40.536, 26.427],
+    ['steady 分批 1000 SSE', 2.829, 1.053, 1.038],
+    ['burst 突发 1000 SSE', 335.967, 117.679, 27.876],
+    ['json 非流式 20 并发', 40.536, 26.427, 2.793],
   ];
-  $('#b-p99').innerHTML = p99.map((p, i) => `<div class="bgroup"><h4>${p[0]} · 降低 ${fmt((1 - p[2] / p[1]) * 100, 1)}%</h4><div id="bp-${i}"></div></div>`).join('');
-  p99.forEach((p, i) => hbars($('#bp-' + i), [['优化前', p[1], '#64748b'], ['优化后', p[2], '#34d399']]));
+  $('#b-p99').innerHTML = p99.map((p, i) => `<div class="bgroup"><h4>${p[0]} · 独立常驻较基线降低 ${fmt((1 - p[3] / p[1]) * 100, 1)}%</h4><div id="bp-${i}"></div></div>`).join('');
+  p99.forEach((p, i) => hbars($('#bp-' + i), [['初版同进程', p[1], '#64748b'], ['批量同进程', p[2], '#fbbf24'], ['独立常驻容器', p[3], '#34d399']]));
 }
 
 /* ---------------- boot ---------------- */

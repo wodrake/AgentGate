@@ -1,0 +1,74 @@
+{
+  "burst": {
+    "gateway_p50_ms": 1.21,
+    "gateway_p95_ms": 17.812,
+    "gateway_p99_ms": 27.876,
+    "hit_percent": 0,
+    "mode": "daemon_burst_sse_1000",
+    "nodes": {
+      "n1": 276,
+      "n2": 203,
+      "n3": 297,
+      "n4": 224
+    },
+    "prepare_p99_ms": 14.996,
+    "quota_p99_ms": 20.68,
+    "requests": 1000,
+    "route_p99_ms": 3.966,
+    "success": 1000,
+    "ttft_mean_ms": 654.6114420000005,
+    "ttft_p99_ms": 797.74,
+    "wall_s": 0.861
+  },
+  "json": {
+    "gateway_p50_ms": 0.417,
+    "gateway_p95_ms": 2.247,
+    "gateway_p99_ms": 2.793,
+    "hit_percent": 85.625,
+    "mode": "daemon_json_20c",
+    "nodes": {
+      "n1": 93,
+      "n2": 84,
+      "n3": 183,
+      "n4": 120
+    },
+    "prepare_p99_ms": 2.558,
+    "quota_p99_ms": 1.34,
+    "requests": 480,
+    "route_p99_ms": 0.33,
+    "success": 480,
+    "ttft_mean_ms": 95.12757083333334,
+    "ttft_p99_ms": 482.262,
+    "wall_s": 4.209
+  },
+  "steady": {
+    "gateway_p50_ms": 0.404,
+    "gateway_p95_ms": 0.754,
+    "gateway_p99_ms": 1.038,
+    "hit_percent": 0,
+    "mode": "daemon_steady_sse_1000",
+    "nodes": {
+      "n1": 246,
+      "n2": 217,
+      "n3": 322,
+      "n4": 215
+    },
+    "prepare_p99_ms": 0.624,
+    "quota_p99_ms": 0.535,
+    "requests": 1000,
+    "route_p99_ms": 0.071,
+    "success": 1000,
+    "ttft_mean_ms": 480.0043539999997,
+    "ttft_p99_ms": 504.379,
+    "wall_s": 3.939
+  },
+  "audit": {
+    "pg_before": 1000,
+    "pg_after": 3481,
+    "pg_delta": 2481,
+    "expected_events": 2481,
+    "audit_dropped_total": 0
+  },
+  "gateway_mem_mib": 93.88,
+  "target": "http://127.0.0.1:18080"
+}

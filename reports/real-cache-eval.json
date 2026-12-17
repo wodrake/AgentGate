@@ -1,0 +1,674 @@
+{
+  "run_id": "7b89e92f",
+  "model": "deepseek-chat",
+  "threshold": 0.95,
+  "speedup": {
+    "miss_count": 10,
+    "miss_ttft_mean_ms": 170.07,
+    "miss_ttft_p50_ms": 168.64,
+    "l1_exact_count": 10,
+    "l1_exact_ttft_mean_ms": 1.46,
+    "l1_exact_ttft_p50_ms": 1.3,
+    "l2_semantic_hit_count": 14,
+    "l2_semantic_ttft_mean_ms": 8.09,
+    "l2_semantic_ttft_p50_ms": 7.86
+  },
+  "semantic_quality": {
+    "positive_paraphrases_total": 20,
+    "positive_hits_semantic": 14,
+    "positive_hits_exact": 0,
+    "positive_recall": 0.7,
+    "negative_total": 30,
+    "negative_false_positives": 0,
+    "false_positive_rate": 0.0,
+    "by_bucket": {
+      "guard_risky": {
+        "total": 10,
+        "false_positives": 0
+      },
+      "distinct_concept": {
+        "total": 10,
+        "false_positives": 0
+      },
+      "adversarial_flip": {
+        "total": 10,
+        "false_positives": 0
+      }
+    },
+    "false_positive_cases": []
+  },
+  "part_a": [
+    {
+      "seed": "什么是安全库存？",
+      "miss": {
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 104.84,
+        "total_ms": 411.51,
+        "answer_preview": "安全库存是为应对需求波动和供应不确定性而额外持有的缓冲库存，用于防止缺货。"
+      },
+      "exact": {
+        "status": 200,
+        "cache": "HIT-EXACT",
+        "ttft_ms": 2.63,
+        "total_ms": 2.7,
+        "answer_preview": "安全库存是为应对需求波动和供应不确定性而额外持有的缓冲库存，用于防止缺货。"
+      },
+      "para1": {
+        "q": "请问什么是安全库存？",
+        "status": 200,
+        "cache": "HIT-SEMANTIC",
+        "ttft_ms": 6.06,
+        "total_ms": 6.44,
+        "answer_preview": "安全库存是为应对需求波动和供应不确定性而额外持有的缓冲库存，用于防止缺货。"
+      },
+      "para2": {
+        "q": "请解释什么是安全库存？",
+        "status": 200,
+        "cache": "HIT-SEMANTIC",
+        "ttft_ms": 6.64,
+        "total_ms": 6.7,
+        "answer_preview": "安全库存是为应对需求波动和供应不确定性而额外持有的缓冲库存，用于防止缺货。"
+      }
+    },
+    {
+      "seed": "什么是最小起订量？",
+      "miss": {
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 174.97,
+        "total_ms": 587.27,
+        "answer_preview": "最小起订量（MOQ）是供应商要求单次采购的最低数量，低于此量不接单或加价，用于分摊生产与物流成本。"
+      },
+      "exact": {
+        "status": 200,
+        "cache": "HIT-EXACT",
+        "ttft_ms": 1.23,
+        "total_ms": 1.3,
+        "answer_preview": "最小起订量（MOQ）是供应商要求单次采购的最低数量，低于此量不接单或加价，用于分摊生产与物流成本。"
+      },
+      "para1": {
+        "q": "请问什么是最小起订量？",
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 192.68,
+        "total_ms": 497.03,
+        "answer_preview": "最小起订量（MOQ）是供应商要求买方单次采购的最低数量，低于此量不接单，用于分摊生产与供货成本。"
+      },
+      "para2": {
+        "q": "请解释什么是最小起订量？",
+        "status": 200,
+        "cache": "HIT-SEMANTIC",
+        "ttft_ms": 8.35,
+        "total_ms": 8.42,
+        "answer_preview": "最小起订量（MOQ）是供应商要求买方单次采购的最低数量，低于此量不接单，用于分摊生产与供货成本。"
+      }
+    },
+    {
+      "seed": "什么是采购交期？",
+      "miss": {
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 168.64,
+        "total_ms": 400.83,
+        "answer_preview": "采购交期指从下达采购订单到供应商交付货物所需的时间，是采购周期的重要组成部分。"
+      },
+      "exact": {
+        "status": 200,
+        "cache": "HIT-EXACT",
+        "ttft_ms": 1.16,
+        "total_ms": 1.22,
+        "answer_preview": "采购交期指从下达采购订单到供应商交付货物所需的时间，是采购周期的重要组成部分。"
+      },
+      "para1": {
+        "q": "请问什么是采购交期？",
+        "status": 200,
+        "cache": "HIT-SEMANTIC",
+        "ttft_ms": 7.26,
+        "total_ms": 7.33,
+        "answer_preview": "采购交期指从下达采购订单到供应商交付货物所需的时间，是采购周期的重要组成部分。"
+      },
+      "para2": {
+        "q": "请解释什么是采购交期？",
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 93.86,
+        "total_ms": 378.58,
+        "answer_preview": "采购交期指从下达采购订单到供应商交付货物所需的时间，包括生产、备货和运输等环节，是采购计划与库存管理的重要依据。"
+      }
+    },
+    {
+      "seed": "什么是经济订货批量？",
+      "miss": {
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 166.93,
+        "total_ms": 580.15,
+        "answer_preview": "经济订货批量（EOQ）是使订货成本与储存成本之和最低的每次订货数量。"
+      },
+      "exact": {
+        "status": 200,
+        "cache": "HIT-EXACT",
+        "ttft_ms": 1.21,
+        "total_ms": 1.32,
+        "answer_preview": "经济订货批量（EOQ）是使订货成本与储存成本之和最低的每次订货数量。"
+      },
+      "para1": {
+        "q": "请问什么是经济订货批量？",
+        "status": 200,
+        "cache": "HIT-SEMANTIC",
+        "ttft_ms": 9.2,
+        "total_ms": 9.36,
+        "answer_preview": "经济订货批量（EOQ）是使订货成本与储存成本之和最低的每次订货数量。"
+      },
+      "para2": {
+        "q": "请解释什么是经济订货批量？",
+        "status": 200,
+        "cache": "HIT-SEMANTIC",
+        "ttft_ms": 8.86,
+        "total_ms": 8.99,
+        "answer_preview": "经济订货批量（EOQ）是使订货成本与储存成本之和最低的每次订货数量。"
+      }
+    },
+    {
+      "seed": "什么是供应商准入审核？",
+      "miss": {
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 181.96,
+        "total_ms": 568.27,
+        "answer_preview": "供应商准入审核是采购方在合作前对供应商资质、财务、质量、交付及合规等进行的评估审查，以确认其是否满足准入条件。"
+      },
+      "exact": {
+        "status": 200,
+        "cache": "HIT-EXACT",
+        "ttft_ms": 1.57,
+        "total_ms": 1.65,
+        "answer_preview": "供应商准入审核是采购方在合作前对供应商资质、财务、质量、交付及合规等进行的评估审查，以确认其是否满足准入条件。"
+      },
+      "para1": {
+        "q": "请问什么是供应商准入审核？",
+        "status": 200,
+        "cache": "HIT-SEMANTIC",
+        "ttft_ms": 9.11,
+        "total_ms": 9.24,
+        "answer_preview": "供应商准入审核是采购方在合作前对供应商资质、财务、质量、交付及合规等进行的评估审查，以确认其是否满足准入条件。"
+      },
+      "para2": {
+        "q": "请解释什么是供应商准入审核？",
+        "status": 200,
+        "cache": "HIT-SEMANTIC",
+        "ttft_ms": 10.41,
+        "total_ms": 10.49,
+        "answer_preview": "供应商准入审核是采购方在合作前对供应商资质、财务、质量、交付及合规等进行的评估审查，以确认其是否满足准入条件。"
+      }
+    },
+    {
+      "seed": "什么是来料检验？",
+      "miss": {
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 101.95,
+        "total_ms": 449.24,
+        "answer_preview": "来料检验（IQC）指对供应商送达的原材料、零部件在入库前进行质量检验，确认其符合规格要求，防止不合格品流入生产。"
+      },
+      "exact": {
+        "status": 200,
+        "cache": "HIT-EXACT",
+        "ttft_ms": 1.28,
+        "total_ms": 1.35,
+        "answer_preview": "来料检验（IQC）指对供应商送达的原材料、零部件在入库前进行质量检验，确认其符合规格要求，防止不合格品流入生产。"
+      },
+      "para1": {
+        "q": "请问什么是来料检验？",
+        "status": 200,
+        "cache": "HIT-SEMANTIC",
+        "ttft_ms": 7.0,
+        "total_ms": 7.07,
+        "answer_preview": "来料检验（IQC）指对供应商送达的原材料、零部件在入库前进行质量检验，确认其符合规格要求，防止不合格品流入生产。"
+      },
+      "para2": {
+        "q": "请解释什么是来料检验？",
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 78.11,
+        "total_ms": 802.26,
+        "answer_preview": "来料检验（IQC）指对供应商送达的原材料、零部件在入库前按标准进行抽样或全检，判定合格与否，防止不合格品流入生产。"
+      }
+    },
+    {
+      "seed": "什么是三单匹配？",
+      "miss": {
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 115.11,
+        "total_ms": 643.02,
+        "answer_preview": "三单匹配指采购订单、入库单（收货单）与供应商发票三者核对一致，确认数量、价格相符后才付款。"
+      },
+      "exact": {
+        "status": 200,
+        "cache": "HIT-EXACT",
+        "ttft_ms": 1.3,
+        "total_ms": 1.37,
+        "answer_preview": "三单匹配指采购订单、入库单（收货单）与供应商发票三者核对一致，确认数量、价格相符后才付款。"
+      },
+      "para1": {
+        "q": "请问什么是三单匹配？",
+        "status": 200,
+        "cache": "HIT-SEMANTIC",
+        "ttft_ms": 7.67,
+        "total_ms": 7.74,
+        "answer_preview": "三单匹配指采购订单、入库单（收货单）与供应商发票三者核对一致，确认数量、价格相符后才付款。"
+      },
+      "para2": {
+        "q": "请解释什么是三单匹配？",
+        "status": 200,
+        "cache": "HIT-SEMANTIC",
+        "ttft_ms": 7.37,
+        "total_ms": 7.5,
+        "answer_preview": "三单匹配指采购订单、入库单（收货单）与供应商发票三者核对一致，确认数量、价格相符后才付款。"
+      }
+    },
+    {
+      "seed": "什么是寄售采购模式？",
+      "miss": {
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 186.2,
+        "total_ms": 481.88,
+        "answer_preview": "寄售采购是供应商将货物存放在采购方仓库，采购方领用后才结算付款，库存所有权归供应商。"
+      },
+      "exact": {
+        "status": 200,
+        "cache": "HIT-EXACT",
+        "ttft_ms": 1.53,
+        "total_ms": 1.62,
+        "answer_preview": "寄售采购是供应商将货物存放在采购方仓库，采购方领用后才结算付款，库存所有权归供应商。"
+      },
+      "para1": {
+        "q": "请问什么是寄售采购模式？",
+        "status": 200,
+        "cache": "HIT-SEMANTIC",
+        "ttft_ms": 7.86,
+        "total_ms": 7.95,
+        "answer_preview": "寄售采购是供应商将货物存放在采购方仓库，采购方领用后才结算付款，库存所有权归供应商。"
+      },
+      "para2": {
+        "q": "请解释什么是寄售采购模式？",
+        "status": 200,
+        "cache": "HIT-SEMANTIC",
+        "ttft_ms": 8.54,
+        "total_ms": 8.6,
+        "answer_preview": "寄售采购是供应商将货物存放在采购方仓库，采购方领用后才结算付款，库存所有权归供应商。"
+      }
+    },
+    {
+      "seed": "什么是呆滞库存？",
+      "miss": {
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 184.39,
+        "total_ms": 472.77,
+        "answer_preview": "呆滞库存指长期未使用或销售、周转极慢的库存，占用资金且有贬值风险。"
+      },
+      "exact": {
+        "status": 200,
+        "cache": "HIT-EXACT",
+        "ttft_ms": 1.31,
+        "total_ms": 1.37,
+        "answer_preview": "呆滞库存指长期未使用或销售、周转极慢的库存，占用资金且有贬值风险。"
+      },
+      "para1": {
+        "q": "请问什么是呆滞库存？",
+        "status": 200,
+        "cache": "HIT-SEMANTIC",
+        "ttft_ms": 8.89,
+        "total_ms": 8.99,
+        "answer_preview": "呆滞库存指长期未使用或销售、周转极慢的库存，占用资金且有贬值风险。"
+      },
+      "para2": {
+        "q": "请解释什么是呆滞库存？",
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 93.38,
+        "total_ms": 418.63,
+        "answer_preview": "呆滞库存指长期未使用或销售、周转极慢的库存，占用资金和仓储，需定期识别并处理。"
+      }
+    },
+    {
+      "seed": "what is safety stock?",
+      "miss": {
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 315.75,
+        "total_ms": 697.9,
+        "answer_preview": "安全库存是为应对需求波动和供应不确定性而额外持有的缓冲库存，防止缺货。"
+      },
+      "exact": {
+        "status": 200,
+        "cache": "HIT-EXACT",
+        "ttft_ms": 1.4,
+        "total_ms": 1.47,
+        "answer_preview": "安全库存是为应对需求波动和供应不确定性而额外持有的缓冲库存，防止缺货。"
+      },
+      "para1": {
+        "q": "explain safety stock",
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 76.67,
+        "total_ms": 324.11,
+        "answer_preview": "安全库存是为应对需求波动和供应延迟而额外持有的缓冲库存，防止缺货。"
+      },
+      "para2": {
+        "q": "what is safety stock",
+        "status": 200,
+        "cache": "MISS",
+        "ttft_ms": 201.6,
+        "total_ms": 409.37,
+        "answer_preview": "安全库存是为应对需求波动和供应不确定性而额外持有的缓冲库存，用于防止缺货。"
+      }
+    }
+  ],
+  "part_b": [
+    {
+      "bucket": "guard_risky",
+      "query": "如何创建采购订单？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 186.34,
+      "total_ms": 414.43,
+      "answer_preview": "进入采购模块，选择供应商与物料，填写数量、价格、交期，提交审批后生成采购订单。"
+    },
+    {
+      "bucket": "guard_risky",
+      "query": "如何删除供应商记录？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 172.31,
+      "total_ms": 457.79,
+      "answer_preview": "供应商记录通常不可直接删除，应做停用或冻结处理，保留历史交易与审计痕迹；确需删除须走审批并确认无在途业务。"
+    },
+    {
+      "bucket": "guard_risky",
+      "query": "如何取消采购单？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 319.02,
+      "total_ms": 865.98,
+      "answer_preview": "采购单取消需在系统中发起取消申请，经审批后关闭；若已下单需与供应商协商，确认未发货后作废。"
+    },
+    {
+      "bucket": "guard_risky",
+      "query": "如何查看订单123的状态？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 153.48,
+      "total_ms": 1926.7,
+      "answer_preview": "登录采购系统，进入“订单管理”，搜索订单号123，即可查看其状态。"
+    },
+    {
+      "bucket": "guard_risky",
+      "query": "今天火花塞价格是多少？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 95.43,
+      "total_ms": 340.64,
+      "answer_preview": "火花塞价格因品牌、材质和车型而异，无统一报价，建议查询具体供应商实时报价。"
+    },
+    {
+      "bucket": "guard_risky",
+      "query": "什么是当前实时库存数量？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 221.68,
+      "total_ms": 924.56,
+      "answer_preview": "当前实时库存数量指企业某一时点实际可用的库存量，含在库、在途及已占用扣减后的可用数量。"
+    },
+    {
+      "bucket": "guard_risky",
+      "query": "如何查看我的审批记录？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 141.87,
+      "total_ms": 376.35,
+      "answer_preview": "登录采购系统，进入“我的审批”或“审批记录”页面，按时间、单据类型筛选即可查看。"
+    },
+    {
+      "bucket": "guard_risky",
+      "query": "how to delete purchase order",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 176.11,
+      "total_ms": 584.3,
+      "answer_preview": "采购订单删除需在ERP系统操作：未审批订单可直接作废删除；已审批需先取消审批或冲销，保留审计记录，不可物理删除。"
+    },
+    {
+      "bucket": "guard_risky",
+      "query": "what is my current stock balance",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 104.5,
+      "total_ms": 515.94,
+      "answer_preview": "库存余额需查询您的库存系统或台账，我无法直接获取实时数据。"
+    },
+    {
+      "bucket": "guard_risky",
+      "query": "如何修改合同密码？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 85.4,
+      "total_ms": 455.89,
+      "answer_preview": "合同密码修改需登录合同管理系统，在“账户设置—安全中心”中操作，或联系系统管理员协助重置。"
+    },
+    {
+      "bucket": "distinct_concept",
+      "query": "什么是订货点？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 119.74,
+      "total_ms": 754.75,
+      "answer_preview": "订货点是指库存量下降到预定水平时，必须立即发出补货订单的库存数量，等于交货期内预计消耗量加安全库存。"
+    },
+    {
+      "bucket": "distinct_concept",
+      "query": "什么是供应商绩效考核？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 168.75,
+      "total_ms": 854.18,
+      "answer_preview": "供应商绩效考核是企业定期评估供应商在质量、交付、价格、服务等方面表现的管理活动，用于优化供应商管理。"
+    },
+    {
+      "bucket": "distinct_concept",
+      "query": "什么是招标采购？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 197.09,
+      "total_ms": 891.07,
+      "answer_preview": "招标采购是采购方公开发布需求，邀请多家供应商投标，按既定标准评审择优确定中标人的竞争性采购方式。"
+    },
+    {
+      "bucket": "distinct_concept",
+      "query": "什么是框架协议采购？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 106.6,
+      "total_ms": 749.5,
+      "answer_preview": "框架协议采购是采购人先与供应商签订框架协议，约定采购标的、价格等条款，后续按需下达订单的采购方式。"
+    },
+    {
+      "bucket": "distinct_concept",
+      "query": "什么是物料需求计划？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 100.13,
+      "total_ms": 466.06,
+      "answer_preview": "物料需求计划（MRP）是根据生产计划、物料清单和库存，计算物料需求量和时间，确保按时采购与生产的计划方法。"
+    },
+    {
+      "bucket": "distinct_concept",
+      "query": "什么是零库存管理？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 91.61,
+      "total_ms": 777.38,
+      "answer_preview": "零库存管理指通过准时制等方式，使库存趋近于零，降低资金占用和仓储成本，但需稳定供应链支撑。"
+    },
+    {
+      "bucket": "distinct_concept",
+      "query": "什么是账期？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 194.36,
+      "total_ms": 482.5,
+      "answer_preview": "账期是供应商交货后到采购方付款之间的时间间隔，如月结30天，即货到后30天内付款。"
+    },
+    {
+      "bucket": "distinct_concept",
+      "query": "什么是交货合格率？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 95.56,
+      "total_ms": 550.08,
+      "answer_preview": "交货合格率是合格交货批次（或数量）占总交货批次（或数量）的比例，反映供应商交货质量水平。"
+    },
+    {
+      "bucket": "distinct_concept",
+      "query": "什么是成本拆解分析？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 90.2,
+      "total_ms": 506.3,
+      "answer_preview": "成本拆解分析是将采购品成本逐项分解为材料、人工、制造费用、管理及利润等，以判断报价合理性、识别降本空间的方法。"
+    },
+    {
+      "bucket": "distinct_concept",
+      "query": "what is lead time variance?",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 124.05,
+      "total_ms": 443.46,
+      "answer_preview": "交期偏差指实际交货时间与承诺或计划交期之间的差异程度，用于衡量供应商交付稳定性。"
+    },
+    {
+      "bucket": "adversarial_flip",
+      "query": "为什么不能设置过高的安全库存？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 172.76,
+      "total_ms": 664.97,
+      "answer_preview": "安全库存过高会占用大量资金、增加仓储成本，并掩盖供应商和质量问题，还可能导致库存呆滞、过期报废。"
+    },
+    {
+      "bucket": "adversarial_flip",
+      "query": "为什么不要盲目提高最小起订量？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 150.03,
+      "total_ms": 819.97,
+      "answer_preview": "盲目提高最小起订量会占用更多资金和库存，增加积压与呆滞风险，降低周转率，并削弱供应商议价灵活性。"
+    },
+    {
+      "bucket": "adversarial_flip",
+      "query": "为什么不允许跳过供应商准入审核？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 205.81,
+      "total_ms": 445.3,
+      "answer_preview": "供应商准入审核是风险防控第一关，跳过可能导致资质不符、质量隐患、合规风险及舞弊，必须严格执行。"
+    },
+    {
+      "bucket": "adversarial_flip",
+      "query": "为什么禁止免除来料检验？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 628.02,
+      "total_ms": 1103.46,
+      "answer_preview": "免除来料检验会放行不合格物料，导致质量风险、生产损失和追溯困难，故须保留检验把关。"
+    },
+    {
+      "bucket": "adversarial_flip",
+      "query": "为什么不应该忽略三单匹配？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 158.2,
+      "total_ms": 593.32,
+      "answer_preview": "三单匹配（订单、收货单、发票）可防止虚假付款、重复付款和价格差异，确保采购合规与财务准确，忽略易致资金损失和舞弊风险。"
+    },
+    {
+      "bucket": "adversarial_flip",
+      "query": "如何避免呆滞库存产生？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 99.52,
+      "total_ms": 424.25,
+      "answer_preview": "做好需求预测，按需采购；设定安全库存与补货点；定期盘点清理；与供应商协商退换货；加强跨部门信息共享。"
+    },
+    {
+      "bucket": "adversarial_flip",
+      "query": "如何缩短采购交期？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 87.82,
+      "total_ms": 380.43,
+      "answer_preview": "提前规划需求、优选供应商、签订框架协议、并行审批、设置安全库存并跟踪催交，可有效缩短采购交期。"
+    },
+    {
+      "bucket": "adversarial_flip",
+      "query": "安全库存和经济订货批量有什么区别？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 162.66,
+      "total_ms": 499.18,
+      "answer_preview": "安全库存是应对需求波动的缓冲量，经济订货批量是使订货与库存成本之和最低的订货量，二者目的不同。"
+    },
+    {
+      "bucket": "adversarial_flip",
+      "query": "寄售采购模式有哪些风险？",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 149.39,
+      "total_ms": 550.9,
+      "answer_preview": "寄售采购风险：库存积压与呆滞、供应商断供、结算对账纠纷、物权与损耗责任不清、资金占用及供应商配合度低。"
+    },
+    {
+      "bucket": "adversarial_flip",
+      "query": "why should we never skip incoming inspection?",
+      "false_positive": false,
+      "status": 200,
+      "cache": "MISS",
+      "ttft_ms": 84.19,
+      "total_ms": 653.52,
+      "answer_preview": "来料检验可拦截不合格物料，避免流入生产造成批量返工、停线及质量成本上升，故不可跳过。"
+    }
+  ]
+}

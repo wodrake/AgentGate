@@ -261,21 +261,28 @@
 
 <!-- ============ 评测报告 ============ -->
 <section id="tab-bench" class="tab" hidden>
-  <div class="page-h"><h2>评测报告</h2><p class="muted">数据来自仓库 BENCHMARK.md 与 reports/ 目录：本机 Docker Desktop + WSL Ubuntu，四个模拟推理节点，Redis 7。</p></div>
+  <div class="page-h"><h2>评测报告</h2><p class="muted">汇总仓库 BENCHMARK.md 与 reports/ 的三轮实测：涵盖常驻 Docker 网关 + 真实 DeepSeek / ONNX / ERP FastMCP 端到端基准，以及 4 节点仿真路由对照。</p></div>
   <div class="kpis four">
-    <div class="kpi"><span>前缀命中率</span><b>86.25%</b><small>轮询 54.58% → 前缀路由</small></div>
-    <div class="kpi"><span>平均首块时间</span><b>−61.3%</b><small>235.22 ms → 91.13 ms</small></div>
-    <div class="kpi"><span>1000 路 SSE 网关 P99</span><b>1.053 ms</b><small>分批建连，三轮中位数</small></div>
-    <div class="kpi"><span>真实模型业务评测</span><b>35 / 36</b><small>DeepSeek · 审批前写入 0 次</small></div>
+    <div class="kpi"><span>真实 DeepSeek 前缀命中</span><b>95.85%</b><small>第 2–5 轮均值 · 网关 P50 0.54 ms</small></div>
+    <div class="kpi"><span>L1 / L2 真实缓存加速</span><b>1.46 / 8.09 ms</b><small>DeepSeek MISS 170 ms · 0/30 误命中</small></div>
+    <div class="kpi"><span>常驻网关 1000 SSE P99</span><b>1.038 ms</b><small>突发 27.9 ms · 2,481 审计 0 丢失</small></div>
+    <div class="kpi"><span>真实 ERP 代理与拦截</span><b>+3.53 ms</b><small>403 越权拦截 P50 0.80 ms · 35/36 业务用例</small></div>
   </div>
   <div class="grid2">
-    <div class="card"><div class="card-h"><h3>前缀路由 vs 轮询</h3><span class="muted">60 会话 × 8 轮</span></div><div id="b-route"></div></div>
-    <div class="card"><div class="card-h"><h3>网关首块前开销 P99 优化</h3><span class="muted">单位 ms，越低越好</span></div><div id="b-p99"></div></div>
+    <div class="card"><div class="card-h"><h3>真实缓存与 MCP 代理延迟</h3><span class="muted">常驻网关 + DeepSeek / ONNX / ERP，单位 ms</span></div><div id="b-real"></div></div>
+    <div class="card"><div class="card-h"><h3>独立客户端压测常驻容器 vs 同进程仿真</h3><span class="muted">网关首块前开销 P99（ms，越低越好）</span></div><div id="b-p99"></div></div>
   </div>
-  <div class="grid3">
-    <div class="card"><div class="card-h"><h3>故障演练</h3></div><p class="big">480 / 480</p><p class="muted">两个节点分别注入 503 与 429，12 个请求在首块前切换节点，其余绕过已熔断节点。</p></div>
-    <div class="card"><div class="card-h"><h3>L2 语义缓存</h3></div><p class="big">0.9841</p><p class="muted">“什么是安全库存？”与“请问什么是安全库存？”的余弦相似度，第二次返回 HIT-SEMANTIC；写操作类问题跳过向量检索。</p></div>
-    <div class="card"><div class="card-h"><h3>ERP 业务联调</h3></div><p class="big">3/3 · 3/3</p><p class="muted">审批通过与拒绝分支各 3 条全部通过，145 次模型响应全部 HTTP 200，未观察到审批前写入。</p></div>
+  <div class="grid2">
+    <div class="card"><div class="card-h"><h3>仿真 4 节点：前缀路由 vs 轮询</h3><span class="muted">60 会话 × 8 轮</span></div><div id="b-route"></div></div>
+    <div class="card"><div class="card-h"><h3>真实依赖与可靠性核验</h3></div>
+      <div class="kv" style="gap:12px 16px;margin-top:6px">
+        <span>DeepSeek 多轮</span><div>30/30 成功 · 首块 252 ms → 141 ms（-44.2%），最高 97.0% <code>cached_tokens</code></div>
+        <span>L2 语义误命中</span><div>50 样本实测（阈值 0.95）：正样本召回 14/20（70%），30 条高危/异义/否定负样本 <b>0 误命中</b></div>
+        <span>ERP FastMCP</span><div>直连 P50 61.51 ms → 代理 65.04 ms / 内联脱敏 65.66 ms（20/20 供应商手机号脱敏）</div>
+        <span>PG 批量审计</span><div>2,481 / 2,481 事件全量入库，<code>audit_dropped_total = 0</code>，网关容器内存 93.9 MiB</div>
+        <span>故障与业务联调</span><div>503/429 演练 480/480 全成功；ERP 真实 DeepSeek 36 条用例首轮 35/36、复测 3/3、0 审批前写入</div>
+      </div>
+    </div>
   </div>
 </section>
 </main>

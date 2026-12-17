@@ -1,0 +1,53 @@
+{
+  "target_erp_tools": [
+    "part_search",
+    "supplier_page",
+    "inventory_warning"
+  ],
+  "calls_per_mode": 60,
+  "direct_fastmcp": {
+    "success": 60,
+    "count": 60,
+    "mean_ms": 78.9,
+    "p50_ms": 61.51,
+    "p95_ms": 93.29,
+    "p99_ms": 647.0,
+    "min_ms": 53.36,
+    "max_ms": 647.0
+  },
+  "agentgate_writer_proxy": {
+    "success": 60,
+    "count": 60,
+    "mean_ms": 78.94,
+    "p50_ms": 65.04,
+    "p95_ms": 105.4,
+    "p99_ms": 338.97,
+    "min_ms": 57.1,
+    "max_ms": 338.97,
+    "delta_p50_ms": 3.53,
+    "delta_mean_ms": 0.04
+  },
+  "agentgate_reader_proxy_inline_redact": {
+    "success": 60,
+    "responses_with_masked_pii": 20,
+    "count": 60,
+    "mean_ms": 85.86,
+    "p50_ms": 65.66,
+    "p95_ms": 112.02,
+    "p99_ms": 319.84,
+    "min_ms": 55.38,
+    "max_ms": 319.84,
+    "delta_p50_ms": 4.15,
+    "delta_mean_ms": 6.96
+  },
+  "agentgate_rbac_fast_deny": {
+    "denied_403_minus32003": 60,
+    "count": 60,
+    "mean_ms": 0.91,
+    "p50_ms": 0.8,
+    "p95_ms": 1.33,
+    "p99_ms": 2.17,
+    "min_ms": 0.64,
+    "max_ms": 2.17
+  }
+}
