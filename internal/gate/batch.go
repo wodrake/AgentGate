@@ -49,6 +49,19 @@ type admission struct {
 	reply  chan *redis.Cmd
 }
 
+func (g *Gateway) drainPending() {
+	for {
+		select {
+		case req := <-g.pending:
+			cmd := redis.NewCmd(context.Background())
+			cmd.SetErr(context.Canceled)
+			req.reply <- cmd
+		default:
+			return
+		}
+	}
+}
+
 // Workers drain only already queued reservations. No batching timer is
 // added to isolated requests. Each Lua invocation stays atomic in Redis.
 func (g *Gateway) admitLoop(ctx context.Context) {
@@ -56,6 +69,7 @@ func (g *Gateway) admitLoop(ctx context.Context) {
 		var first admission
 		select {
 		case <-ctx.Done():
+			g.drainPending()
 			return
 		case first = <-g.pending:
 		}
@@ -85,7 +99,7 @@ func (g *Gateway) admitLoop(ctx context.Context) {
 			cmd := results[i]
 			// NOSCRIPT means this operation never ran. Network timeouts are ambiguous.
 			if redis.HasErrorPrefix(cmd.Err(), "NOSCRIPT") {
-				cmd = quota.Eval(budget, g.db, item.ticket.keys, item.args...)
+				cmd = quota.Run(budget, g.db, item.ticket.keys, item.args...)
 			}
 			item.reply <- cmd
 		}

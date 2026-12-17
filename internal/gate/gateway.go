@@ -62,7 +62,9 @@ type snapshot struct {
 type Gateway struct {
 	http.Handler
 	embeddingURL string
+	ctx          context.Context
 	pending      chan admission
+	admitDone    chan struct{}
 	streams      atomic.Int64
 	peak         atomic.Int64
 	live         atomic.Pointer[snapshot]
@@ -182,7 +184,7 @@ func token(r *http.Request) string {
 }
 func New(config []byte, admin, addr, dsn string) (*Gateway, error) {
 	ctx, stop := context.WithCancel(context.Background())
-	g := &Gateway{admin: admin, stop: stop, events: make(chan Object, 8192), done: make(chan struct{})}
+	g := &Gateway{admin: admin, ctx: ctx, stop: stop, events: make(chan Object, 8192), done: make(chan struct{})}
 	g.embeddingURL = os.Getenv("AG_EMBEDDING_URL")
 	ready := false
 	defer func() {
@@ -251,9 +253,15 @@ func New(config []byte, admin, addr, dsn string) (*Gateway, error) {
 	g.live.Store(snap)
 	if g.local == nil {
 		g.pending = make(chan admission, 2048)
+		g.admitDone = make(chan struct{})
+		var wg sync.WaitGroup
 		for range 4 {
-			go g.admitLoop(ctx)
+			wg.Go(func() { g.admitLoop(ctx) })
 		}
+		go func() {
+			wg.Wait()
+			close(g.admitDone)
+		}()
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", promhttp.Handler())
@@ -293,6 +301,9 @@ func New(config []byte, admin, addr, dsn string) (*Gateway, error) {
 }
 func (g *Gateway) Close() {
 	g.stop()
+	if g.admitDone != nil {
+		<-g.admitDone
+	}
 	g.remotes.Range(func(_, v any) bool { v.(*remote).close(); return true })
 	close(g.events)
 	<-g.done
@@ -339,6 +350,19 @@ func (g *Gateway) configure(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	g.live.Store(snap)
+	activeRemotes := map[string]bool{}
+	for _, t := range snap.Tenants {
+		for _, srv := range snap.Servers {
+			activeRemotes[t.ID+string(JSON(srv))] = true
+		}
+	}
+	g.remotes.Range(func(k, v any) bool {
+		if !activeRemotes[k.(string)] {
+			g.remotes.Delete(k)
+			v.(*remote).close()
+		}
+		return true
+	})
 	send(w, 200, Object{"updated": true})
 }
 

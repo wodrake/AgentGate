@@ -31,6 +31,17 @@ func (p *remote) close() {
 	}
 	p.tools = nil
 }
+func (p *remote) drop(bad *mcp.ClientSession) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if bad == nil || p.session != bad {
+		return
+	}
+	p.cancel()
+	p.session.Close()
+	p.session = nil
+	p.tools = nil
+}
 func (g *Gateway) connect(ctx context.Context, srv Server, t Tenant) (*remote, *mcp.ClientSession, error) {
 	v, _ := g.remotes.LoadOrStore(t.ID+string(JSON(srv)), new(remote))
 	p := v.(*remote)
@@ -196,7 +207,9 @@ func (g *Gateway) execute(ctx context.Context, s *snapshot, t Tenant, req rpc, e
 			}
 			items, err := p.list(ctx, c)
 			if err != nil {
-				p.close()
+				if ctx.Err() == nil {
+					p.drop(c)
+				}
 				return nil, -32001, "list_failed"
 			}
 			for _, tool := range items {
@@ -253,7 +266,9 @@ func (g *Gateway) execute(ctx context.Context, s *snapshot, t Tenant, req rpc, e
 	}
 	items, err := p.list(ctx, c)
 	if err != nil {
-		p.close()
+		if ctx.Err() == nil {
+			p.drop(c)
+		}
 		return nil, -32001, "list_failed"
 	}
 	for _, tool := range items {
@@ -282,7 +297,9 @@ func (g *Gateway) execute(ctx context.Context, s *snapshot, t Tenant, req rpc, e
 	}
 	res, err := c.CallTool(ctx, &mcp.CallToolParams{Name: original, Arguments: req.Params.Arguments})
 	if err != nil {
-		p.close()
+		if ctx.Err() == nil {
+			p.drop(c)
+		}
 		return nil, -32001, "tool_failed"
 	}
 	var out any

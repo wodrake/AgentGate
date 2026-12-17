@@ -15,6 +15,8 @@ var quota = redis.NewScript(script)
 
 type reservation struct {
 	pending          chan admission
+	closing          <-chan struct{}
+	admitDone        <-chan struct{}
 	db               *redis.Client
 	keys             []string
 	id               string
@@ -30,6 +32,10 @@ func (g *Gateway) ticket(t Tenant, session string, stream bool) *reservation {
 		q.streams = t.SSE
 	}
 	q.pending = g.pending
+	if g.ctx != nil {
+		q.closing = g.ctx.Done()
+	}
+	q.admitDone = g.admitDone
 	if session != "" {
 		q.session = 1
 	}
@@ -42,11 +48,23 @@ func (q *reservation) run(ctx context.Context, op string, tokens, cost int64) (s
 		select {
 		case <-ctx.Done():
 			return "", ctx.Err()
+		case <-q.closing:
+			return "", context.Canceled
 		case q.pending <- request:
 		}
-		// Wait for the decision even on disconnect so the caller can refund.
-		result := <-request.reply
-		return result.Text()
+		// Wait for the decision even on client disconnect so the caller can refund,
+		// while still unblocking once admitLoop workers have drained on shutdown.
+		select {
+		case result := <-request.reply:
+			return result.Text()
+		case <-q.admitDone:
+			select {
+			case result := <-request.reply:
+				return result.Text()
+			default:
+				return "", context.Canceled
+			}
+		}
 	}
 	return quota.Run(ctx, q.db, q.keys, args...).Text()
 }

@@ -204,7 +204,11 @@ func (g *Gateway) llm(w http.ResponseWriter, r *http.Request, s *snapshot, t Ten
 			}
 		}
 		selectSpan.End()
-		if n == nil || ctx.Err() != nil {
+		if n == nil {
+			break
+		}
+		if ctx.Err() != nil {
+			n.release()
 			break
 		}
 		if previous != "" {
@@ -226,7 +230,11 @@ func (g *Gateway) llm(w http.ResponseWriter, r *http.Request, s *snapshot, t Ten
 		attemptSpan.End()
 		if e != nil {
 			n.active.Add(-1)
-			n.report(ctx.Err() != nil)
+			if ctx.Err() != nil {
+				n.release()
+			} else {
+				n.report(false)
+			}
 			previous = n.name
 			continue
 		}
@@ -263,7 +271,13 @@ func (g *Gateway) llm(w http.ResponseWriter, r *http.Request, s *snapshot, t Ten
 		_, relaySpan := tracer.Start(ctx, "stream.relay")
 		ok := a.relay(w, &x)
 		relaySpan.End()
-		n.report(ok || ctx.Err() != nil)
+		if ok {
+			n.report(true)
+		} else if ctx.Err() != nil {
+			n.release()
+		} else {
+			n.report(false)
+		}
 		if x.usage.Total <= 0 {
 			x.usage.Prompt = prompt
 			x.usage.Output = Estimate(x.answer.String())

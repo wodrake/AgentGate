@@ -43,10 +43,17 @@ func main() {
 	}
 	defer g.Close()
 	srv := &http.Server{Addr: *addr, Handler: g, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 90 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
-	go func() { <-ctx.Done(); srv.Shutdown(context.Background()) }()
+	shutdownDone := make(chan struct{})
+	go func() {
+		<-ctx.Done()
+		shutCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutCtx)
+		close(shutdownDone)
+	}()
 	log.Println("AgentGate", *addr)
 	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
-	srv.Shutdown(context.Background())
+	<-shutdownDone
 }

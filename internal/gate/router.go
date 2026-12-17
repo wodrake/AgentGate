@@ -77,6 +77,11 @@ func (n *node) available(claim bool) bool {
 	}
 	return true
 }
+func (n *node) release() {
+	n.mu.Lock()
+	n.testing = false
+	n.mu.Unlock()
+}
 func (n *node) report(ok bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -104,7 +109,11 @@ func (n *node) probe(ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", n.Health, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", n.Health, nil)
+	if err != nil {
+		n.release()
+		return
+	}
 	res, err := client.Do(req)
 	if err == nil {
 		res.Body.Close()

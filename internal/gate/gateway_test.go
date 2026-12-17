@@ -227,3 +227,72 @@ func TestReload(t *testing.T) {
 		}
 	}
 }
+func TestMCPTimeoutPreservesSharedSessionAndReloadPrunes(t *testing.T) {
+	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	server.AddTool(&mcp.Tool{Name: "get_fast", InputSchema: Object{"type": "object"}}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "fast"}}}, nil
+	})
+	server.AddTool(&mcp.Tool{Name: "get_slow", InputSchema: Object{"type": "object"}}, func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		select {
+		case <-time.After(300 * time.Millisecond):
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "slow"}}}, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	})
+	up := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
+	t.Cleanup(up.Close)
+
+	g := setup(t, up.URL)
+	c := g.live.Load().Config
+	c.Servers = map[string]Server{"erp": {URL: up.URL}}
+	r := httptest.NewRequest("PUT", "/admin/config", bytes.NewReader(JSON(c)))
+	r.Header.Set("Authorization", "Bearer admin")
+	g.ServeHTTP(httptest.NewRecorder(), r)
+
+	// Warm shared session.
+	if w := call(g, "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_fast"}}`); w.Code != 200 || !strings.Contains(w.Body.String(), "fast") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	var before *mcp.ClientSession
+	g.remotes.Range(func(_, v any) bool {
+		p := v.(*remote)
+		p.mu.Lock()
+		before = p.session
+		p.mu.Unlock()
+		return true
+	})
+	if before == nil {
+		t.Fatal("expected active shared session")
+	}
+
+	// Caller timeout on get_slow must not drop the shared session.
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	slowReq := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_slow"}}`)).WithContext(ctx)
+	slowReq.Header.Set("Authorization", "Bearer key")
+	g.ServeHTTP(httptest.NewRecorder(), slowReq)
+
+	var after *mcp.ClientSession
+	g.remotes.Range(func(_, v any) bool {
+		p := v.(*remote)
+		p.mu.Lock()
+		after = p.session
+		p.mu.Unlock()
+		return true
+	})
+	if after != before {
+		t.Fatal("caller timeout dropped shared MCP session")
+	}
+
+	// Removing server via hot-reload must prune stale g.remotes entries.
+	c.Servers = nil
+	r = httptest.NewRequest("PUT", "/admin/config", bytes.NewReader(JSON(c)))
+	r.Header.Set("Authorization", "Bearer admin")
+	g.ServeHTTP(httptest.NewRecorder(), r)
+	count := 0
+	g.remotes.Range(func(_, _ any) bool { count++; return true })
+	if count != 0 {
+		t.Fatalf("stale MCP remotes not pruned: %d", count)
+	}
+}

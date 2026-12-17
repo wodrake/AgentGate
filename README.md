@@ -1,5 +1,9 @@
 # AgentGate
 
+[![CI](https://github.com/wodrake/AgentGate/actions/workflows/ci.yml/badge.svg)](https://github.com/wodrake/AgentGate/actions/workflows/ci.yml)
+[![Go 1.25](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white)](go.mod)
+[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
+
 **AgentGate 是一个用 Go 编写的 LLM 与 MCP 统一网关。** 它为多轮 Agent 请求选择推理节点，在模型调用前检查租户和会话预算，并在工具调用前执行权限校验。
 
 [可视化控制台](#可视化控制台) · [快速开始](#快速开始) · [接入真实业务系统](#接入真实业务系统) · [架构与目录](#架构与目录) · [运行实验](#运行实验) · [评测记录](BENCHMARK.md) · [MIT 许可](LICENSE)

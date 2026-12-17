@@ -1,6 +1,7 @@
 package gate
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -42,6 +43,54 @@ func TestHalfOpen(t *testing.T) {
 	}
 	if !n.until.IsZero() {
 		t.Fatal("breaker failed to recover")
+	}
+}
+func TestHalfOpenCancelDoesNotLockOrRecover(t *testing.T) {
+	started := make(chan struct{}, 2)
+	stop := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		select {
+		case <-r.Context().Done():
+		case <-stop:
+		}
+	}))
+	defer srv.Close()
+	defer close(stop)
+	g := setup(t, srv.URL)
+	n := g.live.Load().nodes["n0"]
+	for range 3 {
+		n.report(false)
+	}
+	n.mu.Lock()
+	n.until = time.Now().Add(-time.Second)
+	n.mu.Unlock()
+
+	// Cancel a half-open probe mid-attempt twice: must not recover or wedge testing=true.
+	for range 2 {
+		ctx, cancel := context.WithCancel(t.Context())
+		req := httptest.NewRequest("POST", chat, strings.NewReader(streamBody)).WithContext(ctx)
+		req.Header.Set("Authorization", "Bearer key")
+		done := make(chan struct{})
+		go func() {
+			g.ServeHTTP(httptest.NewRecorder(), req)
+			close(done)
+		}()
+		<-started
+		cancel()
+		<-done
+	}
+	n.mu.Lock()
+	testingFlag, probes, open := n.testing, n.probes, !n.until.IsZero()
+	n.mu.Unlock()
+	if testingFlag || probes != 0 || !open {
+		t.Fatalf("unexpected half-open state: testing=%v probes=%d open=%v", testingFlag, probes, open)
+	}
+	if !n.available(false) {
+		t.Fatal("half-open node permanently wedged")
 	}
 }
 func TestSlowPreludeFallbackAndClientError(t *testing.T) {
