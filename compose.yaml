@@ -1,0 +1,55 @@
+name: agentgate
+x-llm: &llm
+  image: agentgate:local
+  command: ["mock-llm","-listen",":9001"]
+services:
+  embedding:
+    profiles: [semantic]
+    image: agentgate-embed:local
+    build: ./deploy/embed
+  gateway:
+    build: .
+    image: agentgate:local
+    ports: ["127.0.0.1:18080:8080"]
+    environment:
+      AG_ADMIN: ${AG_ADMIN:-local-admin}
+      AG_EMBEDDING_URL: ${AG_EMBEDDING_URL:-}
+      REDIS_ADDR: redis:6379
+      DATABASE_URL: postgres://gate:local@pg:5432/gate?sslmode=disable
+      OTEL_SERVICE_NAME: agentgate
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    depends_on:
+      pg: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      llm1: {condition: service_started}
+      llm2: {condition: service_started}
+      llm3: {condition: service_started}
+      llm4: {condition: service_started}
+      tools: {condition: service_started}
+  llm1: *llm
+  llm2: *llm
+  llm3: *llm
+  llm4: *llm
+  tools:
+    image: agentgate:local
+    command: ["mock-mcp","-listen",":9002"]
+  redis:
+    image: redis:7-alpine
+    healthcheck: {test: ["CMD","redis-cli","ping"], interval: 2s, retries: 20}
+  pg:
+    image: postgres:16-alpine
+    environment: {POSTGRES_USER: gate, POSTGRES_PASSWORD: local, POSTGRES_DB: gate}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck: {test: ["CMD","pg_isready","-U","gate"], interval: 2s, retries: 20}
+  prometheus:
+    profiles: [monitor]
+    image: prom/prometheus:v3.5.0
+    volumes: ["./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:19090:9090"]
+  grafana:
+    profiles: [monitor]
+    image: grafana/grafana:12.1.0
+    volumes: ["./deploy/grafana:/etc/grafana/provisioning:ro"]
+    ports: ["127.0.0.1:13000:3000"]
+volumes:
+  pgdata:

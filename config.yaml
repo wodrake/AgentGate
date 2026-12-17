@@ -1,0 +1,38 @@
+strategy: prefix_hash
+factor: 2.0
+firstms: 3000
+ttl: 300
+tenants:
+  - id: reader
+    hash: 5d5e2faf3d78defb635c8428041aef27c0aad397ce67215275df82b10e5ba617
+    models: ["chat", "embed"]
+    allow: ["get_*","list_*","query_*"]
+    deny: ["*create_*", "*delete_*", "*update_*"]
+    inline: true
+    rpm: 60000
+    tpm: 100000000
+    sse: 1500
+    budget: 100000
+    cost: 1000000
+  - id: writer
+    hash: 9de63fd258a6b3e15cfc2a985974f41d256c5aa92dd500f6487858c71833378d
+    models: ["chat", "embed"]
+    allow: ["get_part_price", "create_purchase_order"]
+    rpm: 120
+    tpm: 100000
+    sse: 10
+    budget: 50000
+    cost: 1000000
+nodes:
+  n1: {url: "http://llm1:9001/v1", health: "http://llm1:9001/health", price: 1}
+  n2: {url: "http://llm2:9001/v1", health: "http://llm2:9001/health", price: 1}
+  n3: {url: "http://llm3:9001/v1", health: "http://llm3:9001/health", price: 1}
+  n4: {url: "http://llm4:9001/v1", health: "http://llm4:9001/health", price: 1}
+routes:
+  chat: [[n1,n2,n3,n4]]
+  embed: [[n1,n2]]
+flat: true
+servers:
+  erp: {url: "http://tools:9002/mcp"}
+policies:
+  create_purchase_order: {rpm: 5, timeout: 15}

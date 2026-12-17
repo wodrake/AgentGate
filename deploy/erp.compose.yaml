@@ -1,0 +1,36 @@
+name: agentgate-erp-test
+services:
+  fixture:
+    image: erp-verify-backend:latest
+    command: ["python","-m","deploy.mock_erp"]
+  fastmcp:
+    image: erp-verify-backend:latest
+    environment: {ERP_BASE_URL: "http://fixture:8081", MCP_HOST: "0.0.0.0"}
+    command: ["python","-m","src.mcp_server.server_main"]
+    depends_on: [fixture]
+  llm:
+    image: agentgate:local
+    command: ["mock-llm","-listen",":9001"]
+  gate:
+    image: agentgate:local
+    volumes: ["./erp.yaml:/erp.yaml:ro"]
+    command: ["agentgate","-config","/erp.yaml","-listen",":8080"]
+    depends_on: [fastmcp,llm]
+  bridge:
+    image: agentgate:local
+    command: ["erp-bridge"]
+    environment: {AG_ERP_KEY: demo-writer, AG_URL: "http://gate:8080"}
+    depends_on: [gate]
+  verify:
+    image: erp-verify-backend:latest
+    network_mode: "service:bridge"
+    environment:
+      MCP_SERVER_URL: "http://127.0.0.1:19001/mcp"
+      LLM_BASE_URL: "http://gate:8080/v1"
+      LLM_API_KEY: demo-writer
+      PYTHONPATH: /app
+    volumes: ["./verify_erp.py:/verify_erp.py:ro"]
+    command: ["python","/verify_erp.py"]
+    depends_on: [bridge]
+networks:
+  default: {internal: true}

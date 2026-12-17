@@ -1,0 +1,20 @@
+strategy: prefix_hash
+tenants:
+  - id: erp
+    hash: 9de63fd258a6b3e15cfc2a985974f41d256c5aa92dd500f6487858c71833378d
+    models: ["chat"]
+    allow: ["*"]
+    rpm: 120
+    tpm: 100000
+    sse: 10
+    budget: 50000
+    cost: 1000000
+nodes:
+  demo: {url: "http://llm:9001/v1", price: 1}
+routes:
+  chat: [[demo]]
+flat: true
+servers:
+  erp: {url: "http://fastmcp:9000/sse", sse: true}
+policies:
+  order_create: {rpm: 10, timeout: 15}
