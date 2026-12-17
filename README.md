@@ -1,37 +1,118 @@
+<div align="center">
+
 # AgentGate
 
-[![CI](https://github.com/wodrake/AgentGate/actions/workflows/ci.yml/badge.svg)](https://github.com/wodrake/AgentGate/actions/workflows/ci.yml)
-[![Go 1.25](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white)](go.mod)
-[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
+**面向多轮 Agent 的 LLM 与 MCP 统一网关（Go）**  
+前缀亲和路由与流式容错 · Redis Lua 原子配额 · MCP 双阶段 RBAC 与脱敏 · L1/L2 缓存 · 内置单二进制可视化控制台
 
-**AgentGate 是一个用 Go 编写的 LLM 与 MCP 统一网关。** 它为多轮 Agent 请求选择推理节点，在模型调用前检查租户和会话预算，并在工具调用前执行权限校验。
+<p>
+  <a href="https://github.com/wodrake/AgentGate/actions/workflows/ci.yml"><img src="https://github.com/wodrake/AgentGate/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <img src="https://img.shields.io/badge/Go-1.25-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go 1.25" />
+  <img src="https://img.shields.io/badge/Quota-Redis%207%20Lua-DC382D?style=flat-square&logo=redis&logoColor=white" alt="Redis Lua" />
+  <img src="https://img.shields.io/badge/Audit-PostgreSQL%2016-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 16" />
+  <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP%20%2B%20SSE-0EA5E9?style=flat-square" alt="MCP" />
+  <img src="https://img.shields.io/badge/L2%20Cache-ONNX%20MiniLM-8B5CF6?style=flat-square" alt="ONNX" />
+  <img src="https://img.shields.io/badge/Docker-Compose%20v2-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="MIT License" /></a>
+</p>
 
-[可视化控制台](#可视化控制台) · [快速开始](#快速开始) · [接入真实业务系统](#接入真实业务系统) · [架构与目录](#架构与目录) · [运行实验](#运行实验) · [评测记录](BENCHMARK.md) · [更新日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+[控制台预览](#-控制台预览) · [近期更新](#-近期更新迭代记录) · [系统架构](#-系统架构) · [快速开始](#-快速开始) · [接入真实业务系统](#-接入真实业务系统) · [评测与验证](#-评测与验证) · [工程细节](#-工程细节按需展开) · [完整更新日志](CHANGELOG.md)
 
-![AgentGate 控制台总览](docs/screenshots/overview.png)
+</div>
 
-采购助手连续比较三家供应商时，每次请求都要携带相同的系统提示和工具定义。AgentGate 尽量把这些请求送往已有相同前缀的节点。用户改为要求创建订单时，网关会再次核对工具权限。业务应用仍负责向用户展示订单并收集审批决定。
+---
 
-## 可视化控制台
+AgentGate 位于业务 Agent 应用（如 [ERP 智能采购助手](https://github.com/wodrake/ERP-AGENT-open-source)）与大模型、MCP 工具服务之间：将多轮对话请求尽量路由到已有相同 KV-Cache 前缀的节点，在调用模型前以 Redis Lua 原子校验租户与会话预算，在调用工具前执行双阶段 RBAC 与敏感信息脱敏，并将全部决策异步批量落盘审计。
 
-AgentGate 内置单二进制零依赖 Web 控制台（随网关一起启动，无需额外前端容器），访问 `http://127.0.0.1:18080/ui/` 即可直观体验网关能力并实时调试配置（设置 `AG_UI=off` 可关闭）：
+---
 
-- **总览与实时指标**：动态请求链路图 + 每 3 秒从 `/metrics` 拉取的实时 KPI、请求速率曲线、缓存状态分布与上游节点负载。
-- **路由对照实验**：在浏览器内直接对比 `round_robin`、`least_conn` 与 `prefix_hash`，实时可视化每个会话每轮的节点落点与前缀命中热力图。
-- **MCP 工具治理**：一键对比只读/写租户的工具发现裁剪与 RBAC 拦截（HTTP 403 / `-32003`），高亮展示内联脱敏后的 PII 字段。
-- **对话调试 · 配额限流 · 配置中心**：查看单次请求首字节各阶段耗时拆分（读入 / Redis 准入 / 路由 / 上游），演练 Redis Lua 突发限流 429，并通过 `GET/PUT /admin/config` 在线热更新路由策略与租户配额。
+## ✨ 控制台预览
 
-| 路由对照实验（轮询 vs 前缀哈希） | MCP 工具权限矩阵与脱敏高亮 |
-| :---: | :---: |
-| ![路由对照实验](docs/screenshots/routing-lab.png) | ![MCP 工具治理](docs/screenshots/mcp-governance.png) |
+内置零依赖单页 Web 控制台（`go:embed` 随网关单二进制分发，挂载于 `/ui/`，设置 `AG_UI=off` 可关闭），开箱即可观测实时指标、运行路由对照实验、验证 MCP 权限与脱敏并在线热更新配置。
 
-| 对话调试与首字节耗时拆分 | 实时指标与上游节点分布 |
-| :---: | :---: |
-| ![对话调试](docs/screenshots/playground.png) | ![实时指标](docs/screenshots/metrics.png) |
+<p align="center">
+  <img src="docs/screenshots/overview.png" alt="AgentGate 控制台总览" width="100%" />
+  <br />
+  <sub><b>控制台总览</b> · 动态请求链路图、四大核心能力入口与实时健康状态</sub>
+</p>
 
-## 快速开始
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/routing-lab.png" alt="路由对照实验" />
+      <br />
+      <sub><b>路由对照实验</b> · 浏览器内对比 <code>round_robin</code> 与 <code>prefix_hash</code>，可视化会话 × 轮次前缀命中热力图</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/mcp-governance.png" alt="MCP 工具治理" />
+      <br />
+      <sub><b>MCP 工具治理</b> · 租户工具发现裁剪、RBAC 403 拦截矩阵与内联 PII 脱敏高亮</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/playground.png" alt="对话调试" />
+      <br />
+      <sub><b>对话调试</b> · SSE 流式调试、首字节阶段耗时拆分（读入 / Redis / 路由 / 上游）与请求路径高亮</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/metrics.png" alt="实时指标" />
+      <br />
+      <sub><b>实时指标</b> · 每 3 秒同步 <code>/metrics</code>，展示请求速率曲线、缓存状态分布与上游节点负载</sub>
+    </td>
+  </tr>
+</table>
 
-安装 Docker 和 Docker Compose v2。默认演示使用四个模拟推理节点、一个模拟 MCP 服务、Redis 7 和 PostgreSQL 16。无需 GPU 或模型 API Key。示例命令使用 Bash。
+---
+
+## 📢 近期更新（迭代记录）
+
+| 日期 | 里程碑 | 核心更新 | 详情 |
+| :--- | :--- | :--- | :--- |
+| **2026-12-18** | **常驻网关真实依赖基准 & 更新日志** | 完成 4 组独立客户端 → 常驻 Docker 网关实测（DeepSeek 多轮 95.85% 真实缓存命中、L1/L2 缓存 0% FPR、ERP FastMCP +3.53 ms 代理 / 0.80 ms 403 拦截、1000 路突发 P99 降至 27.9 ms 且 2,481 条 PG 审计 0 丢失），新增 `CHANGELOG.md` 并同步控制台评测页 | [第三轮验收](BENCHMARK.md#第三轮验收--常驻网关与真实依赖端到端实测) |
+| **2026-12-18** | **P0 并发加固 & GitHub Actions CI** | 修复半开熔断取消占位泄漏、MCP 共享会话误断与热更新清理、`admitLoop` 关闭排空及优雅退出超时；补齐 3 项 `-race` 并发回归测试，接入 GitHub Actions CI（`go vet` + `go test -race -count=2` + `docker build`） | [CHANGELOG](CHANGELOG.md#2026-12-18-并发与生命周期加固github-actions-ci-与常驻网关真实依赖基准测试) |
+| **2026-12-17** | **内置可视化控制台 & 真实 ERP 集成** | 交付 `go:embed` 7 面板单页控制台（`/ui/`），支持动态发现上游模型与全部 MCP 工具；新增 `deploy/compose.erp-live.yaml` 与真实接入文档，跑通 ERP 23 工具 + DeepSeek 端到端流量 | [接入指南](#-接入真实业务系统) |
+| **2026-12-17** | **初始版本发布（v0.1）** | 交付 LLM & MCP 统一网关核心：有界负载前缀路由、三态熔断、Redis Lua 批量准入、L1/L2 语义缓存、MCP 双传输 RBAC/脱敏、PG 异步审计、仿真压测与 ERP 36 条业务用例验收（35/36 通过、0 审批前写入） | [CHANGELOG](CHANGELOG.md#2026-12-17-初始版本发布llm--mcp-统一网关仿真集群与前两轮验收) |
+
+> 📜 **查看完整变更细节、并发修复说明与历次实测指标？** 请跳转 👉 **[CHANGELOG.md](CHANGELOG.md)**
+
+---
+
+## 🏗️ 系统架构
+
+```mermaid
+flowchart LR
+  A[Agent / OpenAI SDK] --> G[虚拟 Key 鉴权与配置快照]
+  B[MCP 客户端] --> G
+  G --> C[L1/L2 回答缓存与配额准入]
+  C --> R[前缀路由与三态熔断]
+  R --> L[OpenAI 兼容上游]
+  G --> M[MCP 工具发现与二次鉴权]
+  M --> S[MCP HTTP / SSE 上游]
+  C <--> D[(Redis 7 · Lua)]
+  C -. 可选 .-> E[本地 ONNX 向量服务]
+  R --> Q[异步审计队列]
+  M --> Q
+  Q --> P[(PostgreSQL 16)]
+  H[管理 API / 控制台] --> G
+  H --> P
+```
+
+### 核心能力
+
+| 模块 | 解决的问题 | 关键实现 |
+| :--- | :--- | :--- |
+| **前缀亲和路由与流式容错** | 多轮长系统提示重复计算、上游节点故障 | xxHash + 150 虚拟节点有界负载一致性哈希、三态熔断；首块前最多换源 3 次，首块后禁止拼接并发送 `stream_interrupted` 错误帧 |
+| **分布式配额与会话预算** | Agent 死循环刷爆账单、多租户互相挤占 | Redis Lua 原子执行 RPM 滑动窗口、TPM 令牌桶、单会话 Token/成本预算与 SSE 60s 租约（20s 续租）；断连按实耗对账，无会话请求零等待批量准入 |
+| **MCP 工具治理与脱敏** | 模型越权调用写工具、返回体泄露敏感信息 | 兼容 Streamable HTTP / 旧版 SSE 及 `erp-bridge` 边车；发现阶段裁剪 + 调用阶段二次 RBAC（deny 优先）、工具级限流与递归 PII 脱敏 |
+| **L1 精确 + L2 语义缓存** | 高频采购制度 FAQ 重复计费 | L1 精确回放跨流式/非流式；L2 接入本地量化多语种 MiniLM（阈值 0.95），规则守卫过滤个人/实时/写操作并跳过含 `tool_calls` 或 `reasoning_content` 的响应 |
+| **可观测性与在线热更新** | 线上黑盒排障、改策略重启中断长连接 | Prometheus 指标、Grafana 预置面板、OTel 链路导出、PostgreSQL `CopyFrom` 异步批量审计；`GET/PUT /admin/config` 校验落盘后原子替换快照 |
+
+---
+
+## ⚡ 快速开始
+
+环境要求：Docker 与 Docker Compose v2。默认演示内置 4 个模拟推理节点、1 个模拟 MCP 服务、Redis 7 与 PostgreSQL 16，**无需 GPU 或模型 API Key**。
 
 ```bash
 git clone https://github.com/wodrake/AgentGate.git
@@ -41,7 +122,12 @@ docker compose up -d --wait --pull missing
 curl -fsS http://127.0.0.1:18080/health
 ```
 
-健康检查应返回 `{"ok":true}`。此时可直接打开浏览器访问 `http://127.0.0.1:18080/ui/` 使用可视化控制台，或用下面的命令发起一次流式对话。
+返回 `{"ok":true}` 后，打开浏览器访问 **http://127.0.0.1:18080/ui/** 即可体验全部功能（停止演示并保留数据库卷：`docker compose --profile semantic --profile monitor down`）。
+
+<details>
+<summary>💻 展开：使用 cURL 验证流式对话、缓存命中、MCP 权限拦截与审计查询</summary>
+
+#### 1. 流式对话与缓存回放
 
 ```bash
 base=http://127.0.0.1:18080
@@ -52,9 +138,9 @@ curl -iN "$base/v1/chat/completions" \
   -d '{"model":"chat","temperature":0,"stream":true,"messages":[{"role":"user","content":"比较交期"}]}'
 ```
 
-首次请求会收到模拟文本和 `[DONE]`。重复同一请求时，响应头 `X-Cache-Status: HIT-EXACT` 表示网关直接回放。添加 `X-Cache-Control: bypass` 可跳过回答缓存，查看 `X-Upstream` 和 `X-Prefix-Cache`，观察上游节点选择和前缀复用。
+重复请求可见响应头 `X-Cache-Status: HIT-EXACT`；添加 `-H 'X-Cache-Control: bypass'` 可跳过回答缓存，观察 `X-Upstream` 与 `X-Prefix-Cache`。
 
-### 验证工具权限
+#### 2. MCP 工具发现裁剪、403 越权拦截与 PG 审计
 
 ```bash
 rpc() {
@@ -63,151 +149,79 @@ rpc() {
 }
 rpc demo-reader '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 order='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"create_purchase_order","arguments":{}}}'
-rpc demo-reader "$order"
-rpc demo-writer "$order"
-```
+rpc demo-reader "$order"   # HTTP 403 / JSON-RPC -32003
+rpc demo-writer "$order"   # HTTP 200（写租户放行）
 
-读租户只会看到 `get_part_price`。直接调用写工具会返回 HTTP 403 和 JSON-RPC 错误码 `-32003`。写租户可以调用模拟工具。查询审计记录可看到权限决策和脱敏参数。
-
-```bash
+# 查询 PostgreSQL 审计记录（含权限决策与脱敏参数）
 docker compose exec pg psql -U gate -c 'SELECT * FROM mcp_audit_logs ORDER BY created_at DESC LIMIT 5'
 ```
 
-## 接入真实业务系统
+</details>
 
-将现有的 OpenAI SDK / LangGraph / FastMCP 业务 Agent 接入 AgentGate **无需改动业务代码**，只需三步把模型与 MCP 流量切到网关（以接入 [ERP 智能采购助手](https://github.com/wodrake/ERP-AGENT-open-source) 为例）：
+---
 
-### 1. 注入真实上游密钥并打通宿主机 MCP
+## 🔌 接入真实业务系统
 
-仓库提供可选编排覆盖文件 [deploy/compose.erp-live.yaml](deploy/compose.erp-live.yaml)，用于向网关注入供应商密钥（如 `AG_UPSTREAM_DEEPSEEK`）并暴露 `host.docker.internal` 以访问宿主机上的业务 MCP 服务：
+将现有的 OpenAI SDK / LangGraph / FastMCP 业务 Agent 接入 AgentGate **无需修改业务代码**，三步即可完成接管（以接入 [ERP 智能采购助手](https://github.com/wodrake/ERP-AGENT-open-source) 为例）：
+
+### 1. 注入上游密钥并开启宿主机 MCP 通信
+
+使用仓库自带的无密钥覆盖编排 [deploy/compose.erp-live.yaml](deploy/compose.erp-live.yaml) 注入供应商密钥（如 `AG_UPSTREAM_DEEPSEEK`）并暴露 `host.docker.internal`：
 
 ```bash
 export AG_UPSTREAM_DEEPSEEK="sk-你的真实密钥"
 docker compose -f compose.yaml -f deploy/compose.erp-live.yaml up -d
 ```
 
-### 2. 配置上游模型节点、MCP Server 与租户 RBAC
+### 2. 热更新路由节点、MCP 上游与双租户 RBAC
 
-可通过控制台「配置中心」或 `PUT /admin/config` 热更新配置（无需重启网关）：
+在控制台「配置中心」或通过 `PUT /admin/config` 原子生效（无需重启）：
+- **模型节点**：新增 `deepseek: {url: "https://api.deepseek.com/v1", keyenv: "AG_UPSTREAM_DEEPSEEK"}`，路由逻辑模型（如 `deepseek-flash` / `deepseek-chat`），同时保留本地 `chat` 供压测对照；开启思考模式建议将 `firstms` 设为 `90000`。
+- **MCP 上游**：将 `servers.erp` 指向宿主机业务 FastMCP（如 `url: "http://host.docker.internal:9000/sse", sse: true`）。
+- **权限分层**：只读租户（`reader`）拒绝 `*create*`、`*update*`、`*delete*`、`*inbound*`、`*outbound*` 并开启 `inline: true` 自动脱敏；写租户（`writer`）开放全量工具，配合业务侧 HITL 人工审批执行写操作，并对高危工具配置独立 RPM 与超时。
 
-- **上游节点与路由**：新增真实节点（例如 `deepseek: {url: "https://api.deepseek.com/v1", keyenv: "AG_UPSTREAM_DEEPSEEK"}`）并映射逻辑模型（如 `deepseek-flash: [["deepseek"]]`）；同时保留本地模拟节点 `chat` 供压测与对照实验，开启推理/思考模式时建议将 `firstms` 调大至 `90000`。
-- **上游 MCP 服务**：将 `servers.erp` 指向宿主机业务 FastMCP（如 `url: "http://host.docker.internal:9000/sse", sse: true`）。
-- **双租户权限隔离**：
-  - 只读租户（`reader`）：`allow: ["*"]`，`deny: ["*create*", "*delete*", "*update*", "*inbound*", "*outbound*"]`，`inline: true`（发现阶段仅暴露 15 个只读工具，调用写工具直接 `403 / -32003`，返回体自动脱敏）；
-  - 写租户（`writer`）：开放全部 23 个工具，配合业务侧 HITL 审批执行写操作，并对高危工具（如 `order_create`、`inventory_outbound`）配置独立 RPM 与超时。
+### 3. 切换业务 Agent 环境变量（零代码侵入）
 
-### 3. 修改业务 Agent 环境变量（零代码侵入）
-
-业务侧不再保存真实模型 API Key，仅持有 AgentGate 签发的虚拟密钥：
+业务侧仅持有 AgentGate 签发的虚拟密钥，不再接触真实模型 API Key：
 
 ```bash
-# LLM 流量走 AgentGate（兼容 OpenAI SDK / LangChain / LangGraph）
+# LLM 流量切入 AgentGate（兼容 OpenAI SDK / LangChain / LangGraph）
 export LLM_BASE_URL="http://127.0.0.1:18080/v1"
-export DEEPSEEK_API_KEY="demo-writer"      # 替换为你的虚拟 Key
+export DEEPSEEK_API_KEY="demo-writer"   # 替换为你的虚拟 Key
 export LLM_MODEL="deepseek-flash"
 
-# 方式 A：支持自定义 Header 的 MCP 客户端直连 AgentGate
-# POST http://127.0.0.1:18080/mcp  (Authorization: Bearer <虚拟 Key>)
-
-# 方式 B：不带鉴权头的旧版 SSE MCP 客户端（如 langchain-mcp-adapters）
-# 启动随仓自带的轻量边车 cmd/erp-bridge，自动补齐 Bearer 头后转发到网关
+# MCP 方式 A：支持自定义 Header 的客户端直连 POST http://127.0.0.1:18080/mcp
+# MCP 方式 B：不带鉴权头的旧版 SSE 客户端（如 langchain-mcp-adapters），启动轻量边车自动注入 Bearer 头
 AG_URL="http://127.0.0.1:18080" AG_ERP_KEY="demo-writer" go run ./cmd/erp-bridge &
 export MCP_SERVER_URL="http://127.0.0.1:19001/mcp"
 ```
 
-启动业务 Agent 发起真实采购对话后，即可在 `http://127.0.0.1:18080/ui/` 实时查看：
-- **总览**：真实上游节点（如 `deepseek`）调用次数、Token 用量、前缀缓存命中率与网关首块开销；
-- **工具治理**：自动发现全部真实业务工具（如 ERP 的 15 只读 / 23 全量工具）、租户 RBAC 拦截矩阵、脱敏后的真实返回结果及按工具维度的审计统计。
+<p align="center">
+  <img src="docs/screenshots/erp-live-mcp.png" alt="接入真实 ERP FastMCP 后的工具治理视图" width="96%" />
+  <br />
+  <sub>接入真实 ERP FastMCP（23 个工具）后的工具治理视图：<code>reader</code> 仅见 15 个只读工具且写操作 403 拦截，<code>writer</code> 见全部 23 个工具</sub>
+</p>
 
-![接入真实 ERP FastMCP（23 个工具）后的工具治理视图](docs/screenshots/erp-live-mcp.png)
+---
 
-## 架构与目录
+## 🧪 评测与验证
 
-```mermaid
-flowchart LR
-  A[Agent / OpenAI SDK] --> G[虚拟 Key 鉴权与配置快照]
-  B[MCP 客户端] --> G
-  G --> C[回答缓存与配额准入]
-  C --> R[前缀路由与故障切换]
-  R --> L[OpenAI 兼容上游]
-  G --> M[工具发现与调用鉴权]
-  M --> S[MCP HTTP / SSE 上游]
-  C <--> D[(Redis)]
-  C -. 可选 .-> E[本地向量服务]
-  R --> Q[异步审计队列]
-  M --> Q
-  Q --> P[(PostgreSQL)]
-  H[管理 API] --> G
-  H --> P
-```
+已完成三轮验收，覆盖 **4 节点仿真对照**、**常驻 Docker 网关 + 真实外部依赖端到端实测** 以及 **ERP 36 条真实业务用例评测**。所有原始结果文件均保存在 [reports/](reports) 目录，完整口径与已知边界见 [BENCHMARK.md](BENCHMARK.md)。
 
-| 入口或目录 | 从这里读什么 |
-| --- | --- |
-| [cmd/agentgate](cmd/agentgate) | HTTP 服务、OTLP 导出、优雅退出 |
-| [web](web) | 内置单页可视化控制台（`go:embed` 静态资源，挂载于 `/ui/`，可通过 `AG_UI=off` 关闭） |
-| [internal/gate/gateway.go](internal/gate/gateway.go) | 租户鉴权、路由注册、配置校验和原子替换 |
-| [llm.go](internal/gate/llm.go) · [stream.go](internal/gate/stream.go) | 请求编排、SSE 转发、首块前重试、取消对账、缓存回放 |
-| [router.go](internal/gate/router.go) | 前缀指纹、一致性哈希环、负载上限和三态熔断 |
-| [quota.lua](internal/gate/quota.lua) · [batch.go](internal/gate/batch.go) · [bulk.lua](internal/gate/bulk.lua) | 滑动窗口 RPM、令牌桶 TPM、会话预算、并发租约与批量准入 |
-| [semantic.go](internal/gate/semantic.go) · [deploy/embed](deploy/embed) | FAQ 准入、多语种向量计算、余弦相似度与过期淘汰 |
-| [mcp.go](internal/gate/mcp.go) · [cmd/erp-bridge](cmd/erp-bridge) | 两种 MCP 传输、工具命名空间、RBAC、脱敏和旧客户端适配 |
-| [telemetry.go](internal/gate/telemetry.go) · [deploy/grafana](deploy/grafana) | Prometheus 指标、PostgreSQL 批量审计和 Grafana 面板 |
-| [internal/mock](internal/mock) · [cmd/bench](cmd/bench) | 模拟推理与 MCP 服务、故障注入、路由对照和并发实验 |
-| [config.yaml](config.yaml) · [compose.yaml](compose.yaml) | 演示租户、模型路由、工具策略和容器拓扑 |
+| 评测维度 | 场景与样本 | 核心实测结果 | 原始数据 |
+| :--- | :--- | :--- | :--- |
+| **真实 DeepSeek 多轮前缀缓存** | 独立客户端 → 常驻网关，6 会话 × 5 轮（~4,565 token 系统提示） | 30/30 成功；第 2–5 轮平均 `cached_tokens` **95.85%**（最高 **97.03%**）；TTFT **251.95 → 140.60 ms（-44.2%）**；网关自身开销 **P50 0.54 ms / P99 2.47 ms** | [real-deepseek-prefix.json](reports/real-deepseek-prefix.json) |
+| **真实 L1 / L2 ONNX 缓存与误命中** | `deepseek-chat` + 本地量化 MiniLM（阈值 0.95），10 FAQ + 50 正负样本 | TTFT：`MISS` **170.1 ms** → L1 **1.46 ms（-99.1%）** / L2 **8.09 ms（-95.2%）**；正样本召回 **14/20（70%）**，30 条高危/异义/否定负样本 **0/30 误命中（0% FPR）** | [real-cache-eval.json](reports/real-cache-eval.json) |
+| **真实 ERP FastMCP 代理与拦截** | 直连 `:9000/sse` vs AgentGate `:18080/mcp` 各 60 次读 + 60 次越权写 | 直连 P50 **61.51 ms** → 代理 **65.04 ms（+3.53 ms）** → 内联脱敏 **65.66 ms（20/20 脱敏手机号）**；403 越权拦截 **P50 0.80 ms / P99 2.17 ms** | [real-erp-mcp-bench.json](reports/real-erp-mcp-bench.json) |
+| **独立客户端压测常驻 Docker 网关** | 宿主机独立 Go 客户端 → 常驻容器 + Redis 7 + PG 16 批量审计 | `steady` 1000 SSE P99 **1.038 ms** · `burst` 1000 SSE P99 **27.88 ms** · `json` 20 并发 P99 **2.793 ms**；2,481 条 PG 审计 **0 丢失**，容器内存 **93.9 MiB** | [real-daemon-concurrency.json](reports/real-daemon-concurrency.json) |
+| **4 节点仿真路由对照 & 故障演练** | 60 会话 × 8 轮；两节点注入 503 / 429 | 前缀命中率 **54.58% → 86.25%**，平均首块 **235.22 → 91.13 ms（-61.3%）**；故障演练 **480/480** 全成功 | [BENCHMARK.md](BENCHMARK.md#前缀路由) |
+| **ERP 业务闭环评测（真实 DeepSeek）** | 12 类场景 × 3 变体 = 36 条冻结用例（模拟 ERP + 真实模型） | 首轮 **35/36** 通过、专项复测 **3/3**、审批通过/拒绝各 **3/3**、**0 次审批前写入** | [deepseek-first.json](reports/deepseek-first.json) |
 
-### 关键设计取舍
-
-- **前缀亲和与负载均衡**。优先采用 `X-Session-Id`。缺省时对模型、工具定义、系统消息及首条用户消息的前 256 字节计算指纹。每节点 150 个虚拟点，优先选择同一节点，遇到过载或熔断则顺延。支持 `prefix_hash`、`round_robin` 和 `least_conn`。
-- **流式故障边界**。首个有效数据块之前允许换源，最多尝试三个节点。开始输出后发生中断会发送错误帧，避免拼接两份回答。缓存只回填已完整结束的普通文本流。
-- **用量结算**。准入时预扣估算输入和最多 2048 个输出 token。结束后按上游 usage 多退少补。缺少 usage 时按可见内容估算。会话预算依赖调用方传递稳定的会话 ID，实际输出超过预留时可能超出余额。SSE 租约有效期 60 秒，每 20 秒续租。
-- **工具治理**。发现阶段裁剪列表，执行阶段再次鉴权，拒绝规则优先。单上游可用 `flat: true` 保留原名，多上游用 `flat: false` 和 `erp__part_search` 形式的完整名称。审计数据递归脱敏，租户可用 `inline: true` 同时遮盖返回内容。正则规则无法覆盖所有敏感信息。
-- **故障时的取舍**。Redis 默认故障关闭，开启 `failopen` 会放行无法检查配额的请求。审计队列满或写入失败会递增 `agentgate_audit_dropped_total`，需要独立的财务对账机制。
-
-## 接口与配置
-
-| 接口 | 用途 |
-| --- | --- |
-| `POST /v1/chat/completions` | OpenAI 风格的 JSON 与 SSE 对话，演示模型为 chat |
-| `POST /v1/embeddings` | 向量接口代理，演示模型 embed 返回固定测试向量 |
-| `POST /mcp` | Streamable HTTP 的 JSON 请求响应模式 |
-| `GET /mcp/sse` · `POST /mcp/messages` | 旧版 SSE 连接与消息提交 |
-| `GET /admin/config` · `PUT /admin/config` | 管理令牌鉴权，读取或全量替换配置 |
-| `GET /health` · `GET /metrics` | 进程健康与 Prometheus 指标 |
-| `GET /ui/` | 内置可视化控制台（根路径 `/` 自动跳转，`AG_UI=off` 可禁用） |
-
-首次启动从 YAML 初始化，随后优先使用 PostgreSQL 中的配置。管理员可 GET 当前 JSON，编辑后 PUT 回原地址。服务先校验并持久化新配置，再原子替换进程内快照。多副本部署需要额外的配置变更广播。
-
-演示凭据 `demo-reader`、`demo-writer`、`local-admin` 和数据库口令均为公开测试值。Compose 端口绑定本机。接入付费模型前请更换全部演示凭据，限制管理端点和监控端点的访问范围。
-
-1. 由部署环境向网关注入 `AG_ADMIN` 和以 `AG_UPSTREAM_` 开头的供应商密钥变量。Docker Compose 用户需要在私有覆盖配置中显式传入变量。
-2. 在节点上填写 API 基址和 `keyenv` 环境变量名称，可用 `model` 重写上游模型名。将逻辑模型映射到有序节点池，例如 `[[primary1, primary2], [backup]]`。示例价格为每 token 的微美元数。
-3. 给调用方单独生成虚拟密钥，在租户 `hash` 里仅保存 SHA-256 小写十六进制摘要。用 `models`、`allow`、`deny` 收紧访问范围。真实密钥、个人配置和运行日志请保存在仓库之外。
-
-## 可选组件
-
-### L2 语义缓存
+<details>
+<summary>⚙️ 展开：复现仿真压测与 ERP 联调命令</summary>
 
 ```bash
-export AG_EMBEDDING_URL=http://embedding:8091/v1/embeddings
-docker compose --profile semantic build embedding
-docker compose --profile semantic up -d --wait
-```
-
-首次构建下载带校验和的多语种 MiniLM 量化模型。给上面的对话请求加上 `X-Cache-Policy: semantic`，依次询问“什么是安全库存？”和“请问什么是安全库存？”。第二次响应可见 `HIT-SEMANTIC`。
-
-L1 优先。L2 仅处理显式启用、温度为 0 且符合规则的单轮公共 FAQ，可带一条系统消息。默认余弦阈值为 0.95，每个租户和生成配置范围最多缓存 64 条，默认 TTL 为 300 秒。向量服务不可用时直接请求推理节点。涉及个人、实时数据或写操作时应显式设置 `X-Cache-Control: bypass`。
-
-### 监控
-
-```bash
-docker compose --profile monitor up -d
-```
-
-访问 [Grafana](http://127.0.0.1:13000/d/agentgate) 和 [Prometheus](http://127.0.0.1:19090/targets)。Grafana 首次登录使用本地默认 admin / admin。设置 `OTEL_EXPORTER_OTLP_ENDPOINT` 可向 OTLP HTTP 收集器导出链路。
-
-## 运行实验
-
-```bash
+# 仿真路由对照、故障演练与并发压测（独立临时进程，无需 GPU/API Key）
 docker compose exec gateway bench -mode ab -sessions 60 -turns 8 -c 20
 docker compose exec gateway bench -mode fault
 docker compose exec gateway bench -mode steady -c 1000
@@ -215,42 +229,100 @@ docker compose exec gateway bench -mode load -c 1000
 docker compose exec gateway bench -mode json -c 20
 ```
 
-bench 在独立进程中创建临时网关和四个 HTTP 模拟节点，共用 Compose 的 Redis 并使用独立租户。该进程的指标不会出现在常驻网关的 Grafana 面板上。模拟节点通过 LRU 与延迟函数模拟前缀复用，实验无需 GPU。
+- [deploy/live_eval.py](deploy/live_eval.py)：通过临时 AgentGate 实例运行外部 ERP 项目的 36 条业务用例与判定器。
+- [deploy/live_tool.py](deploy/live_tool.py)：验证真实 DeepSeek 生成参数 → AgentGate → ERP FastMCP → 模拟 ERP 查询并核验复述结果。
 
-| 实验（仿真与常驻网关真实依赖实测） | 实测结果 |
-| --- | --- |
-| 仿真 4 节点对照（60 会话 × 8 轮） | 轮询命中率 54.58% → 前缀路由 86.25%，平均首块 235.22 ms 降至 91.13 ms |
-| 真实 DeepSeek 多轮前缀缓存（常驻网关 30 次） | 第 2–5 轮平均 `cached_tokens` 命中 **95.85%**（最高 97.03%），网关自身开销 P50 **0.54 ms** / P99 **2.47 ms** |
-| 真实 L1 / L2 ONNX 缓存与误命中率（50 样本） | `MISS` 170.1 ms → L1 **1.46 ms** / L2 **8.09 ms**；30 条高危/对抗负样本 **0/30 误命中（0% FPR）** |
-| 真实 ERP FastMCP 代理与 RBAC 拦截（各 60 次） | 代理 P50 增量 **+3.53 ms**（内联脱敏 +4.15 ms），403 越权拦截 P50 **0.80 ms** / P99 **2.17 ms** |
-| 独立客户端压测常驻 Docker 网关（含 PG 审计） | 1000 路分批 SSE P99 **1.038 ms**、1000 路突发 **27.88 ms**、非流式 **2.793 ms**；2,481 条审计 **0 丢失**，内存 93.9 MiB |
+</details>
 
-计时从进入 LLM 处理器开始，扣除上游尝试耗时，截止到准备写首块。[完整口径、原始数据与三轮验收记录](BENCHMARK.md) · [更新日志](CHANGELOG.md)
+---
 
-### 可选的 ERP 联调
+## 🔍 工程细节（按需展开）
 
-[deploy/live_eval.py](deploy/live_eval.py) 使用外部 ERP 项目的业务用例和判定器。[deploy/live_tool.py](deploy/live_tool.py) 验证真实模型生成参数、网关调用 FastMCP、模型复述模拟 ERP 的查询结果。脚本依赖兼容的 ERP 源码、Python 环境和 DeepSeek 账户，运行产生 API 费用。独立网关、单元测试及仿真压测均可在本仓库完成。
+<details>
+<summary>📂 代码目录索引</summary>
 
-完整业务评测首轮通过 35/36，未观察到审批前写入。该评测使用真实模型与模拟 ERP。独立的 MCP 联调覆盖只读查询。[逐项判定结果](reports/deepseek-first.json)
+| 入口或目录 | 职责 |
+| :--- | :--- |
+| [cmd/agentgate](cmd/agentgate) | HTTP 服务入口、OTLP 链路导出、15s 有界优雅退出 |
+| [web](web) | 内置单页可视化控制台（`go:embed` 静态资源，挂载 `/ui/`） |
+| [internal/gate/gateway.go](internal/gate/gateway.go) | 租户鉴权、路由注册、配置校验、原子替换与旧 MCP 连接回收 |
+| [llm.go](internal/gate/llm.go) · [stream.go](internal/gate/stream.go) | 请求编排、SSE 转发、首块前重试、取消对账、跨协议缓存回放 |
+| [router.go](internal/gate/router.go) | 前缀指纹、一致性哈希环、负载上限、三态熔断与安全占位释放 |
+| [quota.lua](internal/gate/quota.lua) · [batch.go](internal/gate/batch.go) · [bulk.lua](internal/gate/bulk.lua) | 滑动窗口 RPM、令牌桶 TPM、会话预算、SSE 租约与批量准入排空 |
+| [semantic.go](internal/gate/semantic.go) · [deploy/embed](deploy/embed) | FAQ 准入守卫、本地多语种 ONNX 向量服务、余弦检索与过期淘汰 |
+| [mcp.go](internal/gate/mcp.go) · [cmd/erp-bridge](cmd/erp-bridge) | Streamable HTTP/SSE 双传输、命名空间、RBAC、递归脱敏与边车适配 |
+| [telemetry.go](internal/gate/telemetry.go) · [deploy/grafana](deploy/grafana) | Prometheus 指标、PostgreSQL `CopyFrom` 批量审计与 Grafana 面板 |
+| [internal/mock](internal/mock) · [cmd/bench](cmd/bench) | 模拟推理/MCP 服务、故障注入与基准测试工具 |
+| [config.yaml](config.yaml) · [compose.yaml](compose.yaml) | 默认零密钥演示配置与容器拓扑 |
 
-## 本地开发
+</details>
 
-使用 Go 1.25.5 或兼容版本。竞态检测需要可用的 C 编译器。
+<details>
+<summary>⚖️ 关键设计取舍与已知边界</summary>
 
+- **前缀亲和与负载均衡**：优先使用 `X-Session-Id`，缺省时对模型、工具定义、系统消息及首条用户消息前 256 字节计算指纹；每节点 150 个虚拟点，过载或熔断时顺延，支持 `prefix_hash`、`round_robin`、`least_conn`。
+- **流式故障边界**：首块到达前允许最多尝试 3 个节点；开始向客户端输出后如上游中断，直接发送 `stream_interrupted` 错误帧而绝不拼接两份回答；仅完整结束（`finish_reason: stop`）的纯文本流写入缓存。
+- **用量结算**：准入预扣估算输入 + 最多 2048 输出 token，结束后按上游 `usage` 多退少补（缺少 `usage` 按可见内容估算）；单次响应超预留可能短暂越过会话余额，用于约束后续准入。
+- **工具治理**：发现裁剪 + 执行二次鉴权，deny 优先；单上游 `flat: true` 保留原名，多上游 `flat: false` 使用 `server__tool`；正则脱敏无法覆盖任意自然语言敏感信息。
+- **故障与多副本边界**：Redis 默认 fail-closed（开启 `failopen` 可降级放行）；审计队列满时丢弃并递增 `agentgate_audit_dropped_total`，不能替代财务账本；多副本部署需额外补齐配置变更广播。
+
+</details>
+
+<details>
+<summary>🔗 HTTP / MCP 接口与生产安全配置要点</summary>
+
+| 接口 | 用途 |
+| :--- | :--- |
+| `POST /v1/chat/completions` | OpenAI 兼容 JSON / SSE 对话 |
+| `POST /v1/embeddings` | 向量接口代理 |
+| `POST /mcp` | MCP Streamable HTTP JSON-RPC |
+| `GET /mcp/sse` · `POST /mcp/messages` | MCP 旧版 SSE 传输 |
+| `GET /admin/config` · `PUT /admin/config` | 管理令牌鉴权，读取或全量校验并热替换配置 |
+| `GET /health` · `GET /metrics` | 健康检查与 Prometheus 指标 |
+| `GET /ui/` | 内置可视化控制台（`/` 自动跳转，`AG_UI=off` 可禁用） |
+
+**生产安全提醒**：演示凭据 `demo-reader`、`demo-writer`、`local-admin` 及数据库口令均为公开测试值。接入付费模型前请：
+1. 由部署环境注入 `AG_ADMIN` 与 `AG_UPSTREAM_*` 上游密钥，真实密钥和私有覆盖配置保存在仓库之外；
+2. 租户 `hash` 仅保存虚拟密钥的 SHA-256 小写十六进制摘要，收紧 `models` / `allow` / `deny`；
+3. 限制 `/admin/config`、`/metrics` 及监控端口的网络访问范围。
+
+</details>
+
+<details>
+<summary>🧩 可选组件（L2 语义缓存 / Grafana 监控）与本地 Go 开发</summary>
+
+#### 开启 L2 语义缓存
 ```bash
-go test -race ./...
+export AG_EMBEDDING_URL=http://embedding:8091/v1/embeddings
+docker compose --profile semantic build embedding
+docker compose --profile semantic up -d --wait
+```
+首次构建下载带 SHA-256 校验和的多语种 MiniLM 量化模型。请求带 `temperature: 0` 与 `X-Cache-Policy: semantic` 即可触发 L2；涉及个人、实时数据或写操作应显式设置 `X-Cache-Control: bypass`。
+
+#### 开启 Prometheus + Grafana 监控
+```bash
+docker compose --profile monitor up -d
+```
+访问 [Grafana](http://127.0.0.1:13000/d/agentgate)（默认 `admin / admin`）与 [Prometheus](http://127.0.0.1:19090/targets)；设置 `OTEL_EXPORTER_OTLP_ENDPOINT` 可导出 OTLP HTTP 链路。
+
+#### 本地 Go 开发（Go 1.25.5+）
+```bash
 go vet ./...
+go test -race -count=2 ./...
 go run ./cmd/bench -mode ab
 ```
+未配置 `REDIS_ADDR` 时自动回退进程内 `miniredis`；未配置 `DATABASE_URL` 时配置驻内存、审计输出至 debug 日志。
 
-未配置 `REDIS_ADDR` 时使用进程内 miniredis。未配置 `DATABASE_URL` 时配置驻内存，审计写入 debug 日志。直接运行 `go run ./cmd/agentgate` 时请用 `-config` 指定上游地址可达的本地 YAML，默认配置中的主机名依赖 Compose 网络。
+</details>
 
-可用以下命令停止演示并保留 PostgreSQL 数据卷。
+---
 
-```bash
-docker compose --profile semantic --profile monitor down
-```
+## 📚 文档索引与许可证
 
-## 许可证
-
-[MIT](LICENSE) · 模型文件由可选镜像构建步骤从 [Hugging Face 模型仓库](https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2) 获取，适用其各自许可。
+| 文档 | 说明 |
+| :--- | :--- |
+| [CHANGELOG.md](CHANGELOG.md) | 完整版本迭代记录、并发修复与历次验证指标 |
+| [BENCHMARK.md](BENCHMARK.md) | 三轮验收完整口径、原始数据与已知边界 |
+| [deploy/compose.erp-live.yaml](deploy/compose.erp-live.yaml) | 接入真实上游模型与宿主机 MCP 的 Compose 覆盖模板 |
+| [reports/](reports) | 真实 DeepSeek、ONNX L1/L2、ERP FastMCP 与常驻容器压测原始 JSON |
+| [LICENSE](LICENSE) | MIT 许可证（可选 ONNX 模型源自 [Hugging Face](https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2)，适用其各自许可） |
