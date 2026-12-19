@@ -29,13 +29,8 @@ func (g *Gateway) principal(ctx context.Context, s *snapshot, key string) (princ
 	if g.pg == nil || !strings.HasPrefix(key, "ags_") {
 		return p, Tenant{}, false
 	}
-	err := g.pg.QueryRow(ctx, `SELECT u.id,u.display_name,r.id,r.tenant,
- ARRAY(SELECT tool FROM iam_permissions WHERE role_id=r.id ORDER BY tool)
- FROM iam_sessions x JOIN iam_credentials c ON c.id=x.credential
- JOIN iam_users u ON u.id=c.user_id JOIN iam_user_roles b ON b.user_id=u.id
- JOIN iam_roles r ON r.id=b.role_id
- WHERE x.digest=$1 AND x.expires>now() AND c.revoked IS NULL AND c.expires>now() AND u.enabled`, Digest(key)).Scan(&p.User, &p.Name, &p.Role, &p.Tenant, &p.Tools)
-	if err == nil {
+	p, ok := g.resolve(ctx, Digest(key))
+	if ok {
 		for _, t := range s.Tenants {
 			if t.ID != p.Tenant {
 				continue
@@ -104,7 +99,13 @@ func (g *Gateway) identity(w http.ResponseWriter, r *http.Request) {
 			fail(w, 405, "method")
 			return
 		}
-		if _, err := g.pg.Exec(ctx, "DELETE FROM iam_sessions WHERE digest=$1", Digest(key)); err != nil {
+		tx, err := g.pg.Begin(ctx)
+		if err != nil {
+			fail(w, 503, "unavailable")
+			return
+		}
+		defer tx.Rollback(ctx)
+		if _, err = tx.Exec(ctx, "DELETE FROM iam_sessions WHERE digest=$1", Digest(key)); err != nil || g.commitIdentity(ctx, tx, "session:"+Digest(key)) != nil {
 			fail(w, 503, "unavailable")
 			return
 		}
@@ -212,7 +213,21 @@ func (g *Gateway) identity(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid_or_conflicting_change")
 		return
 	}
-	if !exec("INSERT INTO iam_audit(actor,action,target,detail) VALUES('admin',$1,$2,$3)", in.Action, in.ID, JSON(detail)) || tx.Commit(ctx) != nil {
+	var scope string
+	switch in.Action {
+	case "role":
+		scope = "role:" + in.ID
+	case "edit", "status", "rotate":
+		scope = "user:" + in.ID
+	case "revoke":
+		cid, err := uuid.Parse(in.ID)
+		if err != nil {
+			fail(w, 400, "invalid_id")
+			return
+		}
+		scope = "credential:" + cid.String()
+	}
+	if !exec("INSERT INTO iam_audit(actor,action,target,detail) VALUES('admin',$1,$2,$3)", in.Action, in.ID, JSON(detail)) || g.commitIdentity(ctx, tx, scope) != nil {
 		fail(w, 503, "save_failed")
 		return
 	}

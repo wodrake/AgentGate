@@ -73,6 +73,7 @@ type Gateway struct {
 	live         atomic.Pointer[snapshot]
 	db           *redis.Client
 	pg           *pgxpool.Pool
+	iam          string
 	events       chan Object
 	stop         context.CancelFunc
 	done         chan struct{}
@@ -243,6 +244,13 @@ func New(config []byte, admin, addr, dsn string) (*Gateway, error) {
 		if _, err = g.pg.Exec(ctx, schema+"\n"+identitySchema); err != nil {
 			return nil, err
 		}
+		if g.local == nil && os.Getenv("AG_IAM_CACHE") == "1" {
+			var ns string
+			if err = g.pg.QueryRow(ctx, "SELECT namespace::text FROM iam_cache_outbox").Scan(&ns); err != nil {
+				return nil, err
+			}
+			g.iam = "iam:{" + ns + "}:"
+		}
 		var stored []byte
 		if err = g.pg.QueryRow(ctx, "INSERT INTO gateway_config(id,body) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET id=1 RETURNING body,generation", config).Scan(&stored, &g.generation); err != nil {
 			return nil, err
@@ -279,6 +287,10 @@ func New(config []byte, admin, addr, dsn string) (*Gateway, error) {
 	}
 	mux.HandleFunc("/admin/reconciliation", g.reconcileHTTP)
 	if g.pg != nil {
+		if g.iam != "" {
+			g.repairIdentity(ctx)
+			g.workers.Go(g.identityWorker)
+		}
 		g.workers.Go(g.syncConfig)
 	}
 	g.workers.Go(g.recoverReservations)

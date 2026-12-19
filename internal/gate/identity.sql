@@ -26,3 +26,12 @@ CREATE TABLE IF NOT EXISTS iam_audit (
 );
 CREATE INDEX IF NOT EXISTS iam_session_credential ON iam_sessions(credential);
 CREATE INDEX IF NOT EXISTS iam_credential_user ON iam_credentials(user_id);
+
+-- A coalescing outbox. Each mutation fences stale fills before committing.
+CREATE TABLE IF NOT EXISTS iam_cache_outbox (
+ singleton boolean PRIMARY KEY CHECK(singleton),
+ namespace uuid NOT NULL DEFAULT gen_random_uuid(),
+ revision uuid NOT NULL DEFAULT gen_random_uuid(),
+ pending boolean NOT NULL DEFAULT true
+);
+INSERT INTO iam_cache_outbox(singleton) VALUES(true) ON CONFLICT DO NOTHING;
