@@ -352,6 +352,16 @@ func (s *snapshot) clean(v any, t Tenant) any {
 			return "***"
 		}
 	case string:
+		// MCP TextContent can carry a serialized JSON document. Preserve its syntax.
+		text := strings.TrimSpace(x)
+		if (strings.HasPrefix(text, "{") || strings.HasPrefix(text, "[")) && json.Valid([]byte(text)) {
+			var inner any
+			d := json.NewDecoder(strings.NewReader(text))
+			d.UseNumber()
+			if d.Decode(&inner) == nil {
+				return string(JSON(s.clean(inner, t)))
+			}
+		}
 		for i, re := range builtin {
 			if re.MatchString(x) {
 				pii.WithLabelValues(t.ID, fmt.Sprint(i)).Inc()

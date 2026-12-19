@@ -122,6 +122,9 @@ func (g *Gateway) llm(w http.ResponseWriter, r *http.Request, s *snapshot, t Ten
 	}
 	w.Header().Set("X-Cache-Status", cache)
 	q := g.ticket(t, session, stream)
+	if session != "" {
+		event["reservation_id"] = q.id
+	}
 	if len(cached) == 0 {
 		q.reserved = prompt + min(completion, 2048)
 		q.cost = q.reserved * maxPrice
@@ -186,6 +189,15 @@ func (g *Gateway) llm(w http.ResponseWriter, r *http.Request, s *snapshot, t Ten
 		opts, _ := body["stream_options"].(Object)
 		replay(w, cached, stream, opts["include_usage"] == true)
 		return
+	}
+	// Mark the dispatch boundary before any network attempt. Never
+	// automatically refund a hold once the provider may have consumed it.
+	if q.session == 1 && err == nil {
+		if msg, e := q.run(ctx, "dispatch", 0, 0); e != nil || msg != "" {
+			status = 503
+			fail(w, status, "reservation_unavailable")
+			return
+		}
 	}
 	affinity := session
 	if affinity == "" {

@@ -33,6 +33,7 @@ var (
 )
 
 const schema = `CREATE TABLE IF NOT EXISTS gateway_config(id int primary key,body bytea not null);
+ALTER TABLE gateway_config ADD COLUMN IF NOT EXISTS generation bigint NOT NULL DEFAULT 1;
 CREATE TABLE IF NOT EXISTS gateway_events(created_at timestamptz default now(),body jsonb not null);
 CREATE INDEX IF NOT EXISTS tenant_time ON gateway_events ((body->>'tenant_id'),created_at DESC);
 CREATE OR REPLACE VIEW llm_audit_logs AS SELECT created_at,body FROM gateway_events WHERE body->>'kind'='llm';

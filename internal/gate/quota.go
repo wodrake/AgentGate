@@ -37,6 +37,7 @@ func (g *Gateway) ticket(t Tenant, session string, stream bool) *reservation {
 	}
 	q.admitDone = g.admitDone
 	if session != "" {
+		q.keys = append(q.keys, prefix+"hold:"+q.id, prefix+"due", prefix+"review")
 		q.session = 1
 	}
 	return q
@@ -88,7 +89,17 @@ func (q *reservation) settle(parent context.Context, actual, cost int64) {
 	defer cancel()
 	_, span := tracer.Start(ctx, "quota.reconcile")
 	defer span.End()
-	if _, err := q.run(ctx, "settle", actual-q.reserved, cost-q.cost); err != nil {
-		slog.Error("quota reconciliation failed", "request", q.id)
+	// Session adjustments are guarded by a reservation ID. Never retry
+	// ambiguous failures for the old untracked, sessionless path.
+	for i := 0; i < 3; i++ {
+		_, err := q.run(ctx, "settle", actual-q.reserved, cost-q.cost)
+		if err == nil {
+			return
+		}
+		if q.session == 0 || ctx.Err() != nil {
+			break
+		}
+		time.Sleep(time.Duration(i+1) * 50 * time.Millisecond)
 	}
+	slog.Error("quota reconciliation failed", "request", q.id)
 }

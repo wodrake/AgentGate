@@ -69,6 +69,7 @@ AgentGate 位于业务 Agent 应用（如 [ERP 智能采购助手](https://githu
 
 | 日期 | 里程碑 | 核心更新 | 详情 |
 | :--- | :--- | :--- | :--- |
+| **2026-12-19** | **跨实例配置同步与会话预算对账** | 两个网关实例共享 PostgreSQL 配置版本和 Redis 会话预算。真实 ERP 查询中，3 次 DeepSeek 调用的用量与 Redis 记录一致 | [联调报告](reports/erp-gateway-verification.md) |
 | **2026-12-18** | **常驻网关真实依赖基准 & 更新日志** | 完成 4 组独立客户端 → 常驻 Docker 网关实测（DeepSeek 多轮 95.85% 真实缓存命中、L1/L2 缓存 0% FPR、ERP FastMCP +3.53 ms 代理 / 0.80 ms 403 拦截、1000 路突发 P99 降至 27.9 ms 且 2,481 条 PG 审计 0 丢失），新增 `CHANGELOG.md` 并同步控制台评测页 | [第三轮验收](BENCHMARK.md#第三轮验收--常驻网关与真实依赖端到端实测) |
 | **2026-12-18** | **P0 并发加固 & GitHub Actions CI** | 修复半开熔断取消占位泄漏、MCP 共享会话误断与热更新清理、`admitLoop` 关闭排空及优雅退出超时；补齐 3 项 `-race` 并发回归测试，接入 GitHub Actions CI（`go vet` + `go test -race -count=2` + `docker build`） | [CHANGELOG](CHANGELOG.md#2026-12-18-并发与生命周期加固github-actions-ci-与常驻网关真实依赖基准测试) |
 | **2026-12-17** | **内置可视化控制台 & 真实 ERP 集成** | 交付 `go:embed` 7 面板单页控制台（`/ui/`），支持动态发现上游模型与全部 MCP 工具；新增 `deploy/compose.erp-live.yaml` 与真实接入文档，跑通 ERP 23 工具 + DeepSeek 端到端流量 | [接入指南](#-接入真实业务系统) |
@@ -162,6 +163,8 @@ docker compose exec pg psql -U gate -c 'SELECT * FROM mcp_audit_logs ORDER BY cr
 
 ## 🔌 接入真实业务系统
 
+接入 [ERP 智能采购助手](https://github.com/wodrake/ERP-AGENT-open-source/blob/main/AGENTGATE.md) 时，按用户角色配置独立租户和工具白名单。下面的通用代理示例只负责接通流量。要启用会话预算，客户端还需在每次模型调用中携带稳定的 `X-Session-Id`。
+
 将现有的 OpenAI SDK / LangGraph / FastMCP 业务 Agent 接入 AgentGate **无需修改业务代码**，三步即可完成接管（以接入 [ERP 智能采购助手](https://github.com/wodrake/ERP-AGENT-open-source) 为例）：
 
 ### 1. 注入上游密钥并开启宿主机 MCP 通信
@@ -206,7 +209,23 @@ export MCP_SERVER_URL="http://127.0.0.1:19001/mcp"
 
 ## 🧪 评测与验证
 
-已完成三轮验收，覆盖 **4 节点仿真对照**、**常驻 Docker 网关 + 真实外部依赖端到端实测** 以及 **ERP 36 条真实业务用例评测**。所有原始结果文件均保存在 [reports/](reports) 目录，完整口径与已知边界见 [BENCHMARK.md](BENCHMARK.md)。
+### 一次真实 ERP 查询如何计费和授权
+
+ERP 助手通过网关调用 DeepSeek，并通过 FastMCP 查询真实 ERP 后端。只读账户调用一次 `part_search`，得到 3 条记录。助手回答中的首条零件名称和编号与工具结果一致，核对时忽略空白和大小写。测试没有创建订单或修改库存。
+
+| 检查项 | 本次结果 |
+| --- | --- |
+| 会话预算 | 同一会话的 3 次模型调用分别消耗 674、9,830、10,522 Token，合计 **21,026 Token**，与 Redis 一致。费用使用测试单价 |
+| 工具权限 | 只读账户只能发现 `part_search`，直接调用未授权的 `inventory_warning` 返回 403 |
+| 配置同步 | 实例 A 更新负载系数，2 秒后在 B 读到新值。A 下调预算后，在 B 追加同会话请求得到 429 和 `session_budget_exceeded` |
+
+**异常对账**另用真实 Redis 模拟结算丢失。网关自动返还确认未发出的过期预留，可能已发往模型的请求保留扣款等待复核。管理员重复提交同一笔确认用量，余额只修正一次。请在 24 小时流水保留期内处理。
+
+**多实例同步**采用 PostgreSQL 版本检查，各副本每秒轮询并校验新配置，成功后原子切换快照。副本之间存在短暂延迟。详见[运维步骤](OPERATIONS.md)和[完整测试范围](reports/erp-gateway-verification.md)。
+
+### 早期基准与业务评测
+
+此前三轮验收包括四节点仿真、常驻网关压测，以及使用真实模型和模拟 ERP 工具的 36 条业务用例。详见 [基准报告](BENCHMARK.md) 和 [结果文件](reports/)。
 
 | 评测维度 | 场景与样本 | 核心实测结果 | 原始数据 |
 | :--- | :--- | :--- | :--- |
@@ -321,6 +340,8 @@ go run ./cmd/bench -mode ab
 
 | 文档 | 说明 |
 | :--- | :--- |
+| [OPERATIONS.md](OPERATIONS.md) | 配置同步、409 冲突处理与异常预算复核 |
+| [ERP 联调报告](reports/erp-gateway-verification.md) | 真实查询、Token 对账、拒绝路径与重启测试 |
 | [CHANGELOG.md](CHANGELOG.md) | 完整版本迭代记录、并发修复与历次验证指标 |
 | [BENCHMARK.md](BENCHMARK.md) | 三轮验收完整口径、原始数据与已知边界 |
 | [deploy/compose.erp-live.yaml](deploy/compose.erp-live.yaml) | 接入真实上游模型与宿主机 MCP 的 Compose 覆盖模板 |

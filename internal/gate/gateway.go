@@ -5,12 +5,15 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/alicebob/miniredis/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
+	"github.com/redis/go-redis/v9/maintnotifications"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	"gopkg.in/yaml.v3"
@@ -76,6 +79,8 @@ type Gateway struct {
 	local        *miniredis.Miniredis
 	admin        string
 	update       sync.Mutex
+	workers      sync.WaitGroup
+	generation   int64
 	sessions     sync.Map
 	remotes      sync.Map
 }
@@ -210,7 +215,9 @@ func New(config []byte, admin, addr, dsn string) (*Gateway, error) {
 		addr = g.local.Addr()
 	}
 	g.db = redis.NewClient(&redis.Options{Addr: addr, MaxRetries: -1, PoolSize: 32,
-		ReadBufferSize: 4096, WriteBufferSize: 4096, DisableIdentity: true})
+		ReadBufferSize: 4096, WriteBufferSize: 4096, DisableIdentity: true,
+		// Prevent concurrent Conn warmups racing on go-redis auto negotiation (Redis 7).
+		MaintNotificationsConfig: &maintnotifications.Config{Mode: maintnotifications.ModeDisabled}})
 	if addr != "" && g.local == nil {
 		// Warm connections and install Lua before traffic reaches the hot path.
 		warm, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -237,7 +244,7 @@ func New(config []byte, admin, addr, dsn string) (*Gateway, error) {
 			return nil, err
 		}
 		var stored []byte
-		if err = g.pg.QueryRow(ctx, "INSERT INTO gateway_config(id,body) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET id=1 RETURNING body", config).Scan(&stored); err != nil {
+		if err = g.pg.QueryRow(ctx, "INSERT INTO gateway_config(id,body) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET id=1 RETURNING body,generation", config).Scan(&stored, &g.generation); err != nil {
 			return nil, err
 		}
 		config = stored
@@ -267,6 +274,11 @@ func New(config []byte, admin, addr, dsn string) (*Gateway, error) {
 	mux.Handle("GET /metrics", promhttp.Handler())
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { send(w, 200, Object{"ok": true}) })
 	mux.HandleFunc("/admin/config", g.configure)
+	mux.HandleFunc("/admin/reconciliation", g.reconcileHTTP)
+	if g.pg != nil {
+		g.workers.Go(g.syncConfig)
+	}
+	g.workers.Go(g.recoverReservations)
 	if os.Getenv("AG_UI") != "off" {
 		// Static console only; every API call it makes still carries a tenant or admin token.
 		mux.Handle("GET /ui/", http.StripPrefix("/ui/", http.FileServerFS(web.FS())))
@@ -301,6 +313,7 @@ func New(config []byte, admin, addr, dsn string) (*Gateway, error) {
 }
 func (g *Gateway) Close() {
 	g.stop()
+	g.workers.Wait()
 	if g.admitDone != nil {
 		<-g.admitDone
 	}
@@ -344,11 +357,20 @@ func (g *Gateway) configure(w http.ResponseWriter, r *http.Request) {
 	}
 	if g.pg != nil {
 		b, _ := yaml.Marshal(c)
-		if _, e = g.pg.Exec(r.Context(), "UPDATE gateway_config SET body=$1 WHERE id=1", b); e != nil {
+		e = g.pg.QueryRow(r.Context(), "UPDATE gateway_config SET body=$1, generation=generation+1 WHERE id=1 AND generation=$2 RETURNING generation", b, g.generation).Scan(&g.generation)
+		if errors.Is(e, pgx.ErrNoRows) {
+			fail(w, 409, "refresh_config")
+			return
+		}
+		if e != nil {
 			fail(w, 503, "config_store")
 			return
 		}
 	}
+	g.publish(snap)
+	send(w, 200, Object{"updated": true})
+}
+func (g *Gateway) publish(snap *snapshot) {
 	g.live.Store(snap)
 	activeRemotes := map[string]bool{}
 	for _, t := range snap.Tenants {
@@ -363,7 +385,49 @@ func (g *Gateway) configure(w http.ResponseWriter, r *http.Request) {
 		}
 		return true
 	})
-	send(w, 200, Object{"updated": true})
+}
+
+// Poll the durable generation. Unlike a notification alone this also repairs
+// missed updates after a disconnected replica reconnects.
+func (g *Gateway) syncConfig() {
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-g.ctx.Done():
+			return
+		case <-tick.C:
+			if err := g.refreshConfig(); err != nil && g.ctx.Err() == nil {
+				slog.Warn("config sync failed; retaining snapshot")
+			}
+		}
+	}
+}
+func (g *Gateway) refreshConfig() error {
+	g.update.Lock()
+	defer g.update.Unlock()
+	ctx, cancel := context.WithTimeout(g.ctx, 2*time.Second)
+	defer cancel()
+	var version int64
+	var data []byte
+	err := g.pg.QueryRow(ctx, "SELECT generation,body FROM gateway_config WHERE id=1 AND generation>$1", g.generation).Scan(&version, &data)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var c Config
+	if err = yaml.Unmarshal(data, &c); err != nil {
+		return err
+	}
+	snap, err := compile(c)
+	if err != nil {
+		return err
+	}
+	g.publish(snap)
+	g.generation = version
+	return nil
 }
 
 var tracer = otel.Tracer("agentgate")
