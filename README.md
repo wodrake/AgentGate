@@ -69,6 +69,7 @@ AgentGate 位于业务 Agent 应用（如 [ERP 智能采购助手](https://githu
 
 | 日期 | 里程碑 | 核心更新 | 详情 |
 | :--- | :--- | :--- | :--- |
+| **2026-12-19** | **可视化身份管理** | 在控制台管理用户、角色、MCP 工具权限与个人凭证。已验证同一会话动态授权、撤权和凭证轮换 | [配置与实测](#可视化身份管理) |
 | **2026-12-19** | **跨实例配置同步与会话预算对账** | 两个网关实例共享 PostgreSQL 配置版本和 Redis 会话预算。真实 ERP 查询中，3 次 DeepSeek 调用的用量与 Redis 记录一致 | [联调报告](reports/erp-gateway-verification.md) |
 | **2026-12-18** | **常驻网关真实依赖基准 & 更新日志** | 完成 4 组独立客户端 → 常驻 Docker 网关实测（DeepSeek 多轮 95.85% 真实缓存命中、L1/L2 缓存 0% FPR、ERP FastMCP +3.53 ms 代理 / 0.80 ms 403 拦截、1000 路突发 P99 降至 27.9 ms 且 2,481 条 PG 审计 0 丢失），新增 `CHANGELOG.md` 并同步控制台评测页 | [第三轮验收](BENCHMARK.md#第三轮验收--常驻网关与真实依赖端到端实测) |
 | **2026-12-18** | **P0 并发加固 & GitHub Actions CI** | 修复半开熔断取消占位泄漏、MCP 共享会话误断与热更新清理、`admitLoop` 关闭排空及优雅退出超时；补齐 3 项 `-race` 并发回归测试，接入 GitHub Actions CI（`go vet` + `go test -race -count=2` + `docker build`） | [CHANGELOG](CHANGELOG.md#2026-12-18-并发与生命周期加固github-actions-ci-与常驻网关真实依赖基准测试) |
@@ -163,9 +164,30 @@ docker compose exec pg psql -U gate -c 'SELECT * FROM mcp_audit_logs ORDER BY cr
 
 ## 🔌 接入真实业务系统
 
-接入 [ERP 智能采购助手](https://github.com/wodrake/ERP-AGENT-open-source/blob/main/AGENTGATE.md) 时，按用户角色配置独立租户和工具白名单。下面的通用代理示例只负责接通流量。要启用会话预算，客户端还需在每次模型调用中携带稳定的 `X-Session-Id`。
+### 可视化身份管理
 
-将现有的 OpenAI SDK / LangGraph / FastMCP 业务 Agent 接入 AgentGate **无需修改业务代码**，三步即可完成接管（以接入 [ERP 智能采购助手](https://github.com/wodrake/ERP-AGENT-open-source) 为例）：
+接入 [ERP 智能采购助手](https://github.com/wodrake/ERP-AGENT-open-source#agentgate-托管登录) 时，管理员可以直接在控制台维护用户和角色。YAML 仍负责租户、上游、配额和工具访问边界。多个角色可以共享租户，每个用户绑定一个角色。
+
+1. 通过环境变量提供 PostgreSQL 连接串 `DATABASE_URL` 和独立的随机管理令牌 `AG_ADMIN`。首次启动需要建表权限。在 `/ui/#identity` 右上角打开「凭据」，填入管理令牌。
+2. 从实际 MCP 工具目录为角色勾选权限，创建用户并分配角色。网关在工具发现和调用时都检查权限，角色只能使用租户允许的工具。
+3. 签发有效期 1 至 365 天的个人凭证。明文仅在签发响应中返回，数据库只保存摘要。追加签发保留旧凭证，轮换会撤销该用户全部旧凭证，单独吊销只影响选中的凭证及其会话。
+4. 在用户页查看当日 Token 用量或停用账号。管理变更与审计记录在同一个 PostgreSQL 事务中提交。共享管理令牌的操作统一记为 `admin`。
+
+**真实联调结果**
+
+| 验证路径 | 实测结果 |
+|---|---|
+| Chrome 控制台创建用户、签发凭证，ERP 登录 | 登录返回 200，服务重启后体验账号仍可登录 |
+| 保留同一登录会话，在控制台先授予再撤销库存预警权限 | 直接调用 MCP 的 `inventory_warning` 依次返回 403 → 200 → 403 |
+| 轮换后检查旧会话、旧凭证登录、新凭证登录 | 依次返回 401、401、200 |
+| 吊销新凭证 | ERP 自动退出，使用该凭证再次登录返回 401 |
+| 独立的 ERP 聊天测试，经 DeepSeek 调用 FastMCP 的 `part_search` | 返回 3 条记录，首条物料名称和编码与 ERP 只读接口一致 |
+
+本次未执行采购写入，也未等待凭证自然到期。撤权作用于后续请求，已经发往上游的调用不会被中途取消。详见[联调记录与 PostgreSQL 回归测试](IDENTITY.md)。
+
+### 通用代理接入
+
+以下示例演示如何接通模型与 MCP 流量。启用会话预算还需在每次模型调用中携带稳定的 `X-Session-Id`。
 
 ### 1. 注入上游密钥并开启宿主机 MCP 通信
 

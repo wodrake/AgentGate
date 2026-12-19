@@ -240,7 +240,7 @@ func New(config []byte, admin, addr, dsn string) (*Gateway, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, err = g.pg.Exec(ctx, schema); err != nil {
+		if _, err = g.pg.Exec(ctx, schema+"\n"+identitySchema); err != nil {
 			return nil, err
 		}
 		var stored []byte
@@ -274,6 +274,9 @@ func New(config []byte, admin, addr, dsn string) (*Gateway, error) {
 	mux.Handle("GET /metrics", promhttp.Handler())
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { send(w, 200, Object{"ok": true}) })
 	mux.HandleFunc("/admin/config", g.configure)
+	for _, path := range []string{"/admin/identity", "/identity/login", "/identity/me", "/identity/logout"} {
+		mux.HandleFunc(path, g.identity)
+	}
 	mux.HandleFunc("/admin/reconciliation", g.reconcileHTTP)
 	if g.pg != nil {
 		g.workers.Go(g.syncConfig)
@@ -443,6 +446,10 @@ func (g *Gateway) dispatch(w http.ResponseWriter, r *http.Request) {
 		key = r.URL.Query().Get("api_key")
 	}
 	t, ok := s.tenants[Digest(key)]
+	var actor principal
+	if strings.HasPrefix(key, "ags_") {
+		actor, t, ok = g.principal(ctx, s, key)
+	}
 	a.End()
 	if !ok || key == "" {
 		fail(w, 401, "invalid_api_key")
@@ -456,6 +463,10 @@ func (g *Gateway) dispatch(w http.ResponseWriter, r *http.Request) {
 	traceID := span.SpanContext().TraceID().String()
 	w.Header().Set("X-Trace-Id", traceID)
 	event := Object{"request_id": id, "trace_id": traceID, "tenant_id": t.ID}
+	if actor.User != "" {
+		event["iam_user"] = actor.User
+		event["iam_role"] = actor.Role
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 	r = r.WithContext(ctx)
 	if strings.HasPrefix(r.URL.Path, "/mcp") {

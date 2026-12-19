@@ -6,6 +6,7 @@
 <title>AgentGate Console</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2322d3ee'/%3E%3Cpath d='M9 23 16 8l7 15M12 18h8' stroke='%230b1020' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="identity.css">
 </head>
 <body>
 <header class="top">
@@ -19,6 +20,7 @@
     <a href="#lab">路由实验</a>
     <a href="#mcp">工具治理</a>
     <a href="#quota">配额限流</a>
+    <a href="#identity">身份与权限</a>
     <a href="#config">配置中心</a>
     <a href="#bench">评测报告</a>
   </nav>
@@ -29,6 +31,8 @@
 </header>
 
 <main>
+<section class="tab" id="tab-identity" hidden></section>
+<dialog id="iam-modal"></dialog>
 <!-- ============ 总览 ============ -->
 <section id="tab-overview" class="tab">
   <div class="hero">
@@ -292,14 +296,15 @@
 <dialog id="keys">
   <form method="dialog" class="form">
     <h3>演示凭据</h3>
-    <p class="muted small">仅保存在本浏览器 localStorage。接入真实模型前请更换全部演示凭据。</p>
+    <p class="muted small">仅保存在当前标签页的 sessionStorage。接入真实模型前请更换全部演示凭据。</p>
     <label>reader 租户 Key<input id="key-reader"></label>
     <label>writer 租户 Key<input id="key-writer"></label>
-    <label>管理令牌 AG_ADMIN<input id="key-admin"></label>
+    <label>管理令牌 AG_ADMIN<input id="key-admin" type="password"></label>
     <div class="actions"><button class="btn" value="save" id="key-save">保存</button><button class="ghost" value="cancel">取消</button></div>
   </form>
 </dialog>
 <div id="toast" class="toast" hidden></div>
+<script src="identity.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

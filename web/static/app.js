@@ -13,7 +13,7 @@ const STRATEGY_NAMES = { round_robin: '轮询 round_robin', least_conn: '最少�
 
 /* ---------------- credentials ---------------- */
 const creds = Object.assign({ reader: 'demo-reader', writer: 'demo-writer', admin: 'local-admin' },
-  JSON.parse(localStorage.getItem('ag.creds') || '{}'));
+  JSON.parse(sessionStorage.getItem('ag.creds') || '{}'));
 const keyOf = tenant => creds[tenant] || tenant;
 $('#openKeys').onclick = () => {
   for (const k of ['reader', 'writer', 'admin']) $('#key-' + k).value = creds[k];
@@ -21,7 +21,8 @@ $('#openKeys').onclick = () => {
 };
 $('#key-save').onclick = () => {
   for (const k of ['reader', 'writer', 'admin']) creds[k] = $('#key-' + k).value.trim();
-  localStorage.setItem('ag.creds', JSON.stringify(creds));
+  sessionStorage.setItem('ag.creds', JSON.stringify(creds));
+  if(location.hash==='#identity') loadIAM();
   toast('凭据已保存');
 };
 
@@ -35,12 +36,13 @@ function toast(msg, bad = false) {
 }
 
 /* ---------------- tabs ---------------- */
-const TABS = ['overview', 'playground', 'lab', 'mcp', 'quota', 'config', 'bench'];
+const TABS = ['overview', 'playground', 'lab', 'mcp', 'quota', 'config', 'identity', 'bench'];
 function showTab() {
   let tab = location.hash.slice(1);
   if (!TABS.includes(tab)) tab = 'overview';
   $$('.tab').forEach(s => (s.hidden = s.id !== 'tab-' + tab));
   $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + tab));
+  if (tab === 'identity') loadIAM();
   if (tab === 'config') { if (!cfg) loadConfig(); else renderConfig(); }
   if (tab === 'mcp' && !mcpDiscovered) discoverMcp();
   scrollTo(0, 0);

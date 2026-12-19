@@ -1,0 +1,32 @@
+.iam-head,.iam-row,.iam-person,.iam-tabs,.iam-tags{display:flex;align-items:center;gap:10px}
+.iam-head,.iam-row{justify-content:space-between;flex-wrap:wrap}
+.iam-head{margin:12px 0 24px}
+.iam-head h1{font-size:28px;margin-top:6px}
+.iam-head p,#iam-modal p{font-size:14px;line-height:1.65;color:#9eafce;margin:9px 0}
+.iam-head small{font-size:11px;letter-spacing:2.5px;color:var(--accent)}
+.iam-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:0 0 28px}
+.iam-stats div,.iam-box{border:1px solid var(--line);background:var(--panel);padding:20px;border-radius:16px;color:#a4b3d1;font-size:13px}
+.iam-stats div{background:linear-gradient(115deg,var(--panel),#14223f)}
+.iam-stats b{display:block;font-size:29px;color:white;margin-top:9px;font-variant-numeric:tabular-nums}
+.iam-stats div:first-child b{color:var(--ok)}
+.iam-tabs{margin-bottom:15px;flex-wrap:wrap;gap:4px}
+.iam-tabs button{padding:9px 16px;border-radius:9px;border:0;background:none;color:#9aaccb;cursor:pointer;font-weight:600}
+.iam-tabs button.sel,.iam-tabs button:hover{background:#15344b;color:#70e8f7}
+#iam-results{overflow:auto;margin-top:14px}
+#iam-results td{white-space:nowrap;padding:16px 10px;color:#e0e8fb}
+#iam-results td:last-child{white-space:normal;overflow-wrap:anywhere}
+#iam-results button{margin:2px}
+.iam-person i{font:600 15px system-ui;background:#293a5e;border-radius:50%;color:#a5d7ff;width:37px;height:37px;display:grid;place-items:center}
+.iam-person small,.iam-grid small{display:block;margin-top:3px;color:#90a2bf}
+#iam-search{width:min(100%,290px)}
+.iam-tag{display:inline-block;color:#6ee7cf;background:#0e3739;padding:4px 9px;font-size:12px;border-radius:6px}
+.iam-tag.off{background:#362637;color:#f7a4ad}
+.iam-tags{flex-wrap:wrap;gap:6px;max-width:600px}
+#iam-modal{width:min(535px,95vw);max-height:90vh;overflow:auto}
+#iam-modal label{display:grid;gap:7px;font-size:13px;margin:15px 0;color:#c4d3e8}
+#iam-modal [role=alert]{color:#f88}
+#iam-modal .btn{width:100%;justify-content:center}
+.iam-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:35vh;overflow:auto}
+#iam-modal .iam-grid label{display:flex;align-items:center;margin:0;padding:10px;background:var(--panel2);border-radius:9px;cursor:pointer}
+.iam-grid input{width:16px;height:16px;accent-color:var(--accent)}
+@media(max-width:800px){.iam-stats{grid-template-columns:1fr 1fr}.iam-grid{grid-template-columns:1fr}}
